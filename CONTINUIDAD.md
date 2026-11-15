@@ -4,7 +4,7 @@ Documento de traspaso. Sirve para dos escenarios: que alguien más tome el
 proyecto, o que quien lo escribió vuelva dentro de unos meses y ya no
 recuerde por qué las cosas están como están.
 
-Última actualización: 11 de agosto de 2026.
+Última actualización: 15 de noviembre de 2026.
 
 ---
 
@@ -28,7 +28,7 @@ algo y no esté escrito aquí, esa frase es el criterio.
 | Aplicación | `finanzas-flax-pi.vercel.app` |
 | Backend | Supabase, proyecto `kbjtzvgafhmiuacyugag` |
 | Copia local de trabajo | `C:\Users\TechTailor\Documents\finanzas` (Windows / PowerShell) |
-| Todo el código | `index.html` — un solo archivo, ~268 KB |
+| Todo el código | `index.html` — un solo archivo, ~316 KB |
 
 No hay proceso de compilación. No hay `package.json`, ni `node_modules`, ni
 framework. El archivo que está en el repo es exactamente el que corre en el
@@ -118,6 +118,23 @@ Dos contenedores modales, con propósitos distintos:
 - **Hoja** (`abrirHoja`): sube desde abajo. Para formularios y decisiones.
 - **Panel** (`abrirPanel`): entra desde la derecha. Para detalle, cuando
   conviene que el contexto siga visible detrás.
+
+### Capa visual (desde el 15 de noviembre de 2026)
+
+El look vive en un bloque al final del `<style>` ("CAPA VISUAL 2026-11"),
+que gana la cascada sin tocar las reglas viejas. Detalle en
+`docs/cierre-2026-11-15-rediseno-visual.md`.
+
+- **Barra lateral** (`#lateral`, `pintarLateral()`) solo a partir de
+  1024 px; ahí se ocultan la barra inferior y el botón flotante.
+- **Icono y color por categoría:** `CAT_ESTILO` + `TONO`, y las funciones
+  `estiloCat()`, `iconoCat()`, `pillCat()`. Una categoría nueva necesita su
+  línea en `CAT_ESTILO`; si no la tiene, cae en "Otros" sin romper nada.
+- **Animación de entrada** solo al cambiar de sección (`vistaPintada`), no
+  en cada `pintar()`. Se apaga con `prefers-reduced-motion`.
+- **Regla:** cualquier clase con `display:grid` o `flex` que use el atributo
+  `hidden` necesita su `[hidden]{display:none}`, o el atributo no surte
+  efecto. Ya pasó con `.nav`, `.fab` y `.btn-ajustes`.
 
 ## 5. Cómo se publica un cambio
 
