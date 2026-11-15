@@ -646,20 +646,292 @@ button,.ficha,.btn,label[for],.nav__btn,.reg__borrar{
   .rep__cab,.rep__resumen{break-inside:avoid}
   @page{margin:14mm}
 }
+
+/* ============================================================
+   CAPA VISUAL 2026-11 — "Revive" + estructura tipo ClickUp
+   Va al final para ganar la cascada sin tocar las reglas de arriba.
+   Para revertir el look completo basta con borrar este bloque y los
+   cambios de marcado marcados como "rediseño" en el script.
+   ============================================================ */
+:root{
+  --fondo:#F3F4EE;          /* lienzo de la app, un tono bajo el papel */
+  --lateral:#FAFAF6;        /* barra lateral */
+  --hover:#EEF0E8;          /* fondo de fila al pasar */
+  --linea-suave:#ECEDE5;
+  --anillo:0 0 0 3px rgba(68,92,56,.18);
+  --r-ctl:10px;             /* botones y campos */
+  --r-card:14px;
+  --sombra-1:0 1px 2px rgba(35,48,28,.05),0 0 0 1px rgba(35,48,28,.02);
+  --sombra-2:0 6px 20px -6px rgba(35,48,28,.18);
+  --curva-sale:cubic-bezier(.2,.8,.2,1);
+  --curva-panel:cubic-bezier(.32,.72,0,1);
+  --ancho-lateral:256px;
+}
+body{background:var(--fondo);font-size:15.5px}
+#vista:focus{outline:none}  /* el foco programático no debe pintar un marco verde */
+
+/* Cifras: sans tabular; la serif queda solo en el saldo principal */
+.num,.det-cab__monto,.col-cab__n,.rep__resumen dd{font-family:var(--sans);font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.balance__monto{font-family:var(--serif);letter-spacing:-.02em}
+
+/* ---------- Encabezado translúcido ---------- */
+.encabezado{
+  position:sticky;top:0;z-index:var(--z-barra);
+  background:rgba(250,250,246,.82);
+  -webkit-backdrop-filter:saturate(170%) blur(16px);backdrop-filter:saturate(170%) blur(16px);
+  border-bottom:1px solid var(--linea-suave);
+  padding:var(--s-3) var(--s-4);padding-top:calc(var(--s-3) + env(safe-area-inset-top));
+}
+@media (prefers-reduced-transparency:reduce){.encabezado{background:var(--lateral);backdrop-filter:none}}
+.marca{flex-direction:row;align-items:center;gap:10px}
+.marca__sello{
+  flex:none;width:34px;height:34px;border-radius:10px;display:grid;place-items:center;
+  background:var(--verde-bosque);color:#fff;
+}
+.marca__textos{display:flex;flex-direction:column;gap:1px;min-width:0}
+.marca__nombre{font-size:12.5px;letter-spacing:.2em}
+.marca__ac{font-size:9.5px;letter-spacing:.32em;color:#647A52;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.btn-ajustes{border-color:transparent;background:transparent}
+.btn-ajustes:hover{background:var(--hover)}
+.btn-ajustes[hidden]{display:none}  /* el atributo hidden debe ganarle a display:grid */
+
+.miga{display:none;align-items:center;gap:8px;font-size:14px;color:var(--tinta-suave);min-width:0;flex:1}
+.miga__sep{color:#B9BDAF}
+.miga__actual{display:inline-flex;align-items:center;gap:8px;color:var(--tinta);font-weight:600}
+.miga__actual svg{color:var(--verde-bosque)}
+
+/* ---------- Tarjetas ---------- */
+.tarjeta{border-color:var(--linea-suave);border-radius:var(--r-card);box-shadow:var(--sombra-1);container-type:inline-size}
+.tarjeta__titulo{
+  font-size:15px;font-weight:650;letter-spacing:-.005em;text-transform:none;color:var(--tinta);
+  margin-bottom:var(--s-4);display:flex;align-items:center;gap:8px;
+}
+.balance__rotulo,.flujo dt{letter-spacing:.1em;font-weight:600}
+
+/* ---------- Periodo ---------- */
+.periodo button{border-color:var(--linea-suave)}
+.periodo__etiqueta strong{font-size:17px;letter-spacing:-.01em}
+
+/* ---------- Controles ---------- */
+.btn{border-radius:var(--r-ctl);font-weight:600;transition:background-color .15s,transform .12s var(--curva-sale)}
+.btn--fantasma{border-color:var(--linea)}
+.btn--fantasma:hover{border-color:var(--verde-hoja)}
+.entrada,select.entrada{border-radius:var(--r-ctl);transition:border-color .15s,box-shadow .15s}
+.entrada:focus{outline:none;border-color:var(--verde-bosque);box-shadow:var(--anillo)}
+.buscador input{border-radius:var(--r-ctl);border-color:var(--linea-suave)}
+.buscador input:focus{outline:none;border-color:var(--verde-bosque);box-shadow:var(--anillo)}
+.segmentos{background:#E9EBE2;border-radius:12px;padding:3px;gap:2px}
+.segmentos button{border-radius:9px;min-height:40px;font-size:14.5px;transition:background-color .15s,color .15s}
+.segmentos button[aria-pressed="true"]{box-shadow:0 1px 2px rgba(35,48,28,.10),0 0 0 1px rgba(35,48,28,.04)}
+.chip{border-color:var(--linea-suave);display:inline-flex;align-items:center;gap:7px;transition:background-color .15s}
+.chip:hover:not([aria-pressed="true"]){background:var(--hover)}
+.chip__punto{width:8px;height:8px;border-radius:3px;background:var(--c);flex:none}
+.chip[aria-pressed="true"] .chip__punto{background:#fff}
+.ficha{border-radius:var(--r-ctl);display:inline-flex;align-items:center;gap:8px;padding:0 var(--s-3) 0 var(--s-2)}
+.ficha__ico{width:28px;height:28px;border-radius:8px;display:grid;place-items:center;background:var(--cb);color:var(--c);flex:none}
+.ficha[aria-pressed="true"] .ficha__ico{background:rgba(255,255,255,.18);color:#fff}
+.btn:active,.chip:active,.ficha:active,.segmentos button:active,.nav__btn:active,.lat-item:active,.lat-crear:active,.periodo button:active:not(:disabled){transform:scale(.97)}
+.chip,.ficha,.nav__btn,.lat-item,.periodo button{transition:transform .12s var(--curva-sale),background-color .15s,color .15s}
+
+/* ---------- Icono de categoría ---------- */
+.cat-ico{
+  flex:none;width:38px;height:38px;border-radius:11px;display:grid;place-items:center;
+  background:var(--cb);color:var(--c);
+}
+.cat-ico--chico{width:26px;height:26px;border-radius:8px}
+.cat-pill{
+  display:inline-flex;align-items:center;gap:6px;max-width:100%;
+  padding:3px 9px 3px 7px;border-radius:7px;background:var(--cb);color:var(--c);
+  font-size:12.5px;font-weight:600;white-space:nowrap;
+}
+.cat-pill span{overflow:hidden;text-overflow:ellipsis}
+.cat-pill svg{flex:none}
+
+/* ---------- Filas de movimiento: compacta / tabla ---------- */
+.reg{border-bottom-color:var(--linea-suave)}
+.reg__abrir{padding:var(--s-2);margin:0 calc(var(--s-2) * -1);border-radius:10px;transition:background-color .12s;gap:12px}
+.reg__abrir:hover{background:var(--hover)}
+.reg--mov{padding:2px 0}
+.reg__col{display:none}
+.reg__nombre{font-weight:550}
+.reg__monto{font-weight:650}
+.reg__monto.gasto{color:var(--tinta)}
+.movs-cab{display:none}
+@container (min-width:620px){
+  .reg--mov .reg__abrir{display:grid;grid-template-columns:38px minmax(0,1fr) minmax(0,220px) minmax(0,130px) 150px;align-items:center}
+  .reg--mov .reg__meta{display:none}
+  .reg--mov .reg__col{display:flex;align-items:center;gap:6px;min-width:0;font-size:14px;color:var(--tinta-suave)}
+  .reg--mov .reg__col--metodo{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block}
+  .reg--mov .reg__monto{text-align:right}
+  .movs-cab{
+    display:grid;grid-template-columns:38px minmax(0,1fr) minmax(0,220px) minmax(0,130px) 150px;gap:12px;
+    padding:0 0 var(--s-2);margin-bottom:var(--s-1);border-bottom:1px solid var(--linea-suave);
+    font-size:12px;font-weight:600;color:var(--tinta-suave);
+  }
+  .movs-cab span:last-child{text-align:right}
+}
+
+/* Encabezado de grupo al estilo de las listas de ClickUp: pastilla + neto */
+.dia-cab{margin:var(--s-5) 0 var(--s-2);align-items:center}
+.dia-cab__fecha{
+  display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:7px;
+  background:var(--verde-claro);color:var(--verde-bosque);font-weight:700;font-size:11px;letter-spacing:.08em;
+}
+.dia-cab__neto{font-weight:600;white-space:nowrap}
+.paginador__pos{text-align:center;min-width:0}
+@media (max-width:380px){.paginador button{padding:0 var(--s-3)}}
+.reg__meta{overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+/* Columna de categoría: la pastilla cede espacio, la marca "Negocio" no se encima en Método */
+.reg--mov .reg__col--cat{overflow:hidden}
+.reg__col--cat .cat-pill{min-width:0;flex:0 1 auto}
+.reg__col--cat .pastilla--amb{flex:none;margin-left:0}
+.reg--mov .reg__monto{white-space:nowrap}
+
+/* ---------- Barras ---------- */
+.barra{height:8px;background:#EDEFE7}
+.barra-cab__nombre:has(> .cat-ico){display:flex;align-items:center;gap:10px;min-width:0;white-space:normal}
+.barra-cab__nombre .cat-ico{flex:none}
+.barra-cab__texto{overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-height:1.3}
+.barra-fila--btn{transition:background-color .12s}
+.barra-fila--btn:hover{background:var(--hover)}
+
+/* ---------- Dona ---------- */
+.dona-fila{display:flex;align-items:center;gap:var(--s-5);margin-bottom:var(--s-5);padding-bottom:var(--s-5);border-bottom:1px solid var(--linea-suave)}
+.dona{flex:none;width:128px;height:128px;position:relative}
+.dona svg{width:100%;height:100%;display:block}
+.dona__centro{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;pointer-events:none}
+.dona__rotulo{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--tinta-suave);font-weight:600}
+.dona__monto{font-size:17px;font-weight:700;letter-spacing:-.02em}
+.dona-datos{display:flex;flex-direction:column;gap:var(--s-3);min-width:0;font-size:14px;color:var(--tinta-suave)}
+.dona-datos strong{color:var(--tinta);display:block;font-size:15px}
+.dona-resto{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--tinta-suave);margin-top:var(--s-3)}
+.dona-resto i{width:8px;height:8px;border-radius:3px;background:#C9CCBF}
+@media (max-width:360px){.dona-fila{flex-direction:column;align-items:flex-start}}
+
+/* ---------- Grupos de lista, avances ---------- */
+.avance{background:#EDEFE7}
+.chip-inicial{border-radius:11px}
+.insignia{border-radius:6px}
+.pastilla{border-radius:6px}
+.nota{border-radius:12px}
+
+/* ---------- Navegación inferior (móvil) ---------- */
+.nav{
+  background:rgba(250,250,246,.9);
+  -webkit-backdrop-filter:saturate(170%) blur(16px);backdrop-filter:saturate(170%) blur(16px);
+  border-top-color:var(--linea-suave);
+}
+.nav__btn{gap:4px;font-size:11px}
+.nav__ico{display:grid;place-items:center;width:52px;height:30px;border-radius:999px;transition:background-color .2s}
+.nav__btn[aria-current="page"] .nav__ico{background:var(--verde-claro)}
+.nav__punto{display:none}
+.fab{border-radius:18px;box-shadow:0 10px 24px -8px rgba(35,48,28,.45);transition:transform .12s var(--curva-sale)}
+.fab:active{transform:scale(.94)}
+
+/* ---------- Hoja y panel ---------- */
+.velo{background:rgba(35,48,28,.38)}
+.hoja-modal{border-radius:20px 20px 0 0}
+@media (min-width:600px){.hoja-modal{border-radius:18px}}
+.panel{box-shadow:-24px 0 48px -16px rgba(35,48,28,.28);transition:transform 200ms cubic-bezier(.4,0,1,1)}
+.panel.abierto{transition:transform 300ms var(--curva-panel)}
+.panel__cab{border-bottom-color:var(--linea-suave)}
+
+/* ---------- Aviso ---------- */
+.aviso-flotante{border-radius:12px;padding:var(--s-3) var(--s-4);font-weight:500}
+
+/* ---------- Barra lateral (escritorio) ---------- */
+.lateral{display:none}
+@media (min-width:1024px){
+  body.con-lateral{padding-left:var(--ancho-lateral);padding-bottom:0}
+  .lateral:not([hidden]){
+    display:flex;flex-direction:column;gap:2px;
+    position:fixed;top:0;bottom:0;left:0;width:var(--ancho-lateral);z-index:var(--z-barra);
+    background:var(--lateral);border-right:1px solid var(--linea-suave);
+    padding:var(--s-4) var(--s-3);overflow-y:auto;
+  }
+  body.con-lateral .nav,body.con-lateral .fab{display:none !important}
+  body.con-lateral .encabezado{justify-content:flex-start}
+  body.con-lateral .encabezado>.marca{display:none}
+  body.con-lateral .miga{display:flex}
+  body.con-lateral #btn-config{display:none}
+  body.con-lateral .envoltura{max-width:1120px}
+  body.con-lateral .pie{padding-bottom:var(--s-8)}
+  .aviso-flotante{bottom:var(--s-6);left:calc(50% + var(--ancho-lateral) / 2)}
+}
+.lat-marca{display:flex;align-items:center;gap:10px;padding:var(--s-1) var(--s-2) var(--s-4)}
+.lat-marca .marca__nombre{font-size:12px}
+.lat-crear{
+  display:flex;align-items:center;justify-content:center;gap:8px;min-height:42px;margin:0 0 var(--s-4);
+  border:none;border-radius:var(--r-ctl);background:var(--verde-bosque);color:#fff;font-weight:600;font-size:14.5px;
+  box-shadow:0 1px 2px rgba(35,48,28,.2);transition:background-color .15s,transform .12s var(--curva-sale);
+}
+.lat-crear:hover{background:#374A2D}
+.lat-rotulo{font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--tinta-suave);padding:var(--s-2) var(--s-3) var(--s-1)}
+.lat-item{
+  display:flex;align-items:center;gap:11px;width:100%;min-height:40px;padding:0 var(--s-3);
+  border:none;border-radius:9px;background:transparent;text-align:left;
+  font-size:14.5px;font-weight:500;color:var(--tinta-suave);
+}
+.lat-item:hover{background:var(--hover);color:var(--tinta)}
+.lat-item[aria-current="page"]{background:var(--verde-claro);color:var(--verde-bosque);font-weight:650}
+.lat-item__t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lat-item__n{font-size:12px;font-variant-numeric:tabular-nums;color:var(--tinta-suave);font-weight:600}
+.lat-item[aria-current="page"] .lat-item__n{color:var(--verde-bosque)}
+.lat-pie{margin-top:auto;padding-top:var(--s-4);display:flex;flex-direction:column;gap:2px}
+.lat-yo{display:flex;align-items:center;gap:10px;padding:var(--s-3);margin-top:var(--s-2);border-top:1px solid var(--linea-suave)}
+.lat-yo__av{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;background:var(--verde-bosque);color:#fff;font-weight:700;font-size:14px;flex:none}
+.lat-yo__t{min-width:0;font-size:13.5px;font-weight:600;line-height:1.25}
+.lat-yo__t span{display:block;font-weight:400;font-size:12px;color:var(--tinta-suave)}
+.lat-yo__t b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+
+/* ---------- Movimiento: solo al cambiar de sección ---------- */
+@keyframes rte-subir{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@keyframes rte-crecer{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+@keyframes rte-trazar{from{stroke-dasharray:0 var(--circ)}}
+@keyframes rte-hoja{from{transform:translateY(24px);opacity:.4}to{transform:none;opacity:1}}
+@keyframes rte-velo{from{opacity:0}to{opacity:1}}
+@keyframes rte-aviso{from{opacity:0;transform:translate(-50%,10px) scale(.98)}to{opacity:1;transform:translate(-50%,0)}}
+#vista.vista-entra>*{animation:rte-subir 280ms var(--curva-sale) both}
+#vista.vista-entra>*:nth-child(2){animation-delay:30ms}
+#vista.vista-entra>*:nth-child(3){animation-delay:60ms}
+#vista.vista-entra>*:nth-child(4){animation-delay:90ms}
+#vista.vista-entra>*:nth-child(5){animation-delay:120ms}
+#vista.vista-entra>*:nth-child(n+6){animation-delay:150ms}
+#vista.vista-entra .barra__relleno,#vista.vista-entra .avance__relleno{transform-origin:left center;animation:rte-crecer 650ms var(--curva-sale) 120ms both}
+#vista.vista-entra .dona__seg{animation:rte-trazar 800ms var(--curva-sale) 100ms both}
+.velo:not([hidden]){animation:rte-velo 180ms ease-out}
+.velo:not([hidden]) .hoja-modal{animation:rte-hoja 320ms var(--curva-panel)}
+.aviso-flotante:not([hidden]){animation:rte-aviso 240ms var(--curva-sale)}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation:none !important}
+  .btn:active,.chip:active,.ficha:active,.nav__btn:active,.lat-item:active,.fab:active{transform:none}
+}
+/* Flujo diario: altura fija; el ancho se estira con la tarjeta */
+.gflujo{height:150px}
+@media (max-width:600px){.gflujo{height:120px}}
+/* Resumen a dos columnas: los avisos van arriba a todo lo ancho para no dejar huecos */
+@media (min-width:1100px){
+  .envoltura[data-columnas="2"]>h1{order:-3}
+  .envoltura[data-columnas="2"]>.segmentos,.envoltura[data-columnas="2"]>.periodo{order:-2;grid-column:1 / -1}
+  .envoltura[data-columnas="2"]>.tarjeta:has(> .nota--alerta){order:-1;grid-column:1 / -1}
+}
+@media print{.lateral{display:none !important} body.con-lateral{padding-left:0}}
 </style>
 </head>
 <body>
+<aside class="lateral" id="lateral" aria-label="Menú principal" hidden></aside>
 
 <header class="encabezado">
   <div class="marca">
-    <span class="marca__nombre">Revive tu Espacio</span>
-    <span class="marca__linea">
-      <svg class="hoja" width="18" height="12" viewBox="0 0 22 12" aria-hidden="true">
-        <path d="M1.5 7.4C4.6 2.2 12.8.6 20.5 2.4c-2.4 5.4-8.6 8.7-14.4 7.6-2-.4-3.6-1.3-4.6-2.6Z" fill="currentColor"/>
-      </svg>
-      <span class="marca__ac">A . C .</span>
+    <span class="marca__sello" aria-hidden="true">
+      <svg width="18" height="12" viewBox="0 0 22 12"><path d="M1.5 7.4C4.6 2.2 12.8.6 20.5 2.4c-2.4 5.4-8.6 8.7-14.4 7.6-2-.4-3.6-1.3-4.6-2.6Z" fill="currentColor"/></svg>
+    </span>
+    <span class="marca__textos">
+      <span class="marca__nombre">Revive tu Espacio</span>
+      <span class="marca__ac">Mis finanzas · A.C.</span>
     </span>
   </div>
+  <nav class="miga" id="miga" aria-label="Ubicación"></nav>
   <button class="btn-ajustes btn-campana" type="button" id="campana" aria-label="Alertas y avisos" hidden>
     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
       <path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/>
@@ -1190,6 +1462,8 @@ function estadoInicial() {
 }
 
 let vistaActual = "resumen";
+let vistaPintada = null;      // última sección pintada; para animar solo al cambiar
+let temporizadorEntrada = null;
 let desfase = 0;           // periodos de distancia respecto al actual (0 = hoy)
 let almacenDuradero = true;
 
@@ -1480,8 +1754,88 @@ const ICONO = {
   lupa:    '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>',
   entra:   '<path d="M12 19V5"/><path d="M6 11l6-6 6 6"/>',
   sale:    '<path d="M12 5v14"/><path d="M6 13l6 6 6-6"/>',
-  abono:   '<path d="M12 4v9"/><path d="M8 9l4 4 4-4"/><path d="M4 17h16"/>'
+  abono:   '<path d="M12 4v9"/><path d="M8 9l4 4 4-4"/><path d="M4 17h16"/>',
+  mas:     '<path d="M12 5v14M5 12h14"/>',
+  engrane: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1L7 17M17 7l2.1-2.1"/>',
+  // Categorías. Mismo trazo que el resto del catálogo.
+  c_comida:    '<path d="M7 3v8M5 3v5a2 2 0 0 0 4 0V3M7 11v10"/><path d="M17 21V3c-2 1-3 3.5-3 7 0 1.5 1 2.5 3 2.5"/>',
+  c_auto:      '<path d="M4 15l1.5-5A2 2 0 0 1 7.4 8.5h9.2a2 2 0 0 1 1.9 1.5L20 15v3H4z"/><path d="M6 18v2M18 18v2M7.5 15h.01M16.5 15h.01"/>',
+  c_casa:      '<path d="M4 11l8-7 8 7"/><path d="M6 10v10h12V10"/><path d="M10 20v-5h4v5"/>',
+  c_salud:     '<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10Z"/><path d="M8 11h2l1-2 2 4 1-2h2"/>',
+  c_escuela:   '<path d="M2 9l10-5 10 5-10 5Z"/><path d="M6 11v5c3 2 9 2 12 0v-5"/>',
+  c_tarjeta:   '<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M3 10h18M7 15h3"/>',
+  c_ropa:      '<path d="M8 3L3 6l2 4 3-1v12h8V9l3 1 2-4-5-3a4 4 0 0 1-8 0Z"/>',
+  c_gusto:     '<path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.4l-5.3 3 1.2-6-4.5-4.1 6-.7Z"/>',
+  c_otros:     '<circle cx="6" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="18" cy="12" r="1.2"/>',
+  c_gente:     '<circle cx="9" cy="8" r="3"/><path d="M3 20a6 6 0 0 1 12 0"/><path d="M16 5a3 3 0 0 1 0 6M21 20a6 6 0 0 0-4-5.6"/>',
+  c_edificio:  '<path d="M5 21V4h10v17M15 9h4v12M8 8h1M11 8h1M8 12h1M11 12h1M8 16h1M11 16h1M3 21h18"/>',
+  c_telefono:  '<rect x="7" y="2.5" width="10" height="19" rx="2"/><path d="M11 18h2"/>',
+  c_pantalla:  '<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/>',
+  c_megafono:  '<path d="M3 11v3a1 1 0 0 0 1 1h3l6 4V6L7 10H4a1 1 0 0 0-1 1Z"/><path d="M17 9a4 4 0 0 1 0 6"/>',
+  c_documento: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/>',
+  c_porciento: '<path d="M19 5L5 19"/><circle cx="7" cy="7" r="2.5"/><circle cx="17" cy="17" r="2.5"/>',
+  c_maletin:   '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2M3 13h18"/>',
+  c_lapiz:     '<path d="M4 20l4-1L19 8a2.1 2.1 0 0 0-3-3L5 16Z"/><path d="M14 7l3 3"/>',
+  c_lugar:     '<path d="M12 21s-6-5.3-6-11a6 6 0 0 1 12 0c0 5.7-6 11-6 11Z"/><circle cx="12" cy="10" r="2.2"/>',
+  c_caja:      '<path d="M3 7l9-4 9 4v10l-9 4-9-4Z"/><path d="M3 7l9 4 9-4M12 11v10"/>',
+  c_monedas:   '<ellipse cx="9" cy="7" rx="6" ry="2.5"/><path d="M3 7v4c0 1.4 2.7 2.5 6 2.5s6-1.1 6-2.5V7"/><path d="M9 16.5c0 1.4 2.7 2.5 6 2.5s6-1.1 6-2.5v-4c0-1.4-2.7-2.5-6-2.5"/>',
+  c_cartera:   '<path d="M3 7a2 2 0 0 1 2-2h13v4"/><path d="M3 7v11a2 2 0 0 0 2 2h15V9H5a2 2 0 0 1-2-2Z"/><path d="M16 14.5h.01"/>',
+  c_tienda:    '<path d="M4 9l1.5-5h13L20 9"/><path d="M4 9a2.7 2.7 0 0 0 5.3 0 2.7 2.7 0 0 0 5.4 0 2.7 2.7 0 0 0 5.3 0"/><path d="M5 11v9h14v-9M10 20v-5h4v5"/>',
+  c_regalo:    '<rect x="3" y="8" width="18" height="4" rx="1"/><path d="M5 12v8h14v-8M12 8v12"/><path d="M12 8c-1.5-3-5-3.5-5-1.5S10 8 12 8c2 0 5 .5 5-1.5S13.5 5 12 8Z"/>',
+  c_reloj:     '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  c_sube:      '<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>'
 };
+
+/* Color e icono de cada categoría. Tonos de tierra que conviven con el
+   verde de la marca; cada pareja (tinta, fondo) pasa 4.5:1 de contraste.
+   Una categoría desconocida (p. ej. traída de un Excel) cae en "otros". */
+const TONO = {
+  terracota: ["#A3471F", "#F7E6DD"], azul: ["#2B5F87", "#E2ECF4"],
+  ciruela:   ["#5F4E8C", "#ECE8F4"], frambuesa: ["#A3324F", "#F7E2E8"],
+  teal:      ["#2F6B60", "#DDEFEA"], ocre: ["#7A5C17", "#F4ECD6"],
+  orquidea:  ["#844080", "#F3E3F2"], naranja: ["#9A520B", "#FAEAD8"],
+  gris:      ["#56634C", "#ECEEE7"], verde: ["#3F5634", "#E5ECDD"],
+  oliva:     ["#56651F", "#EDF1DA"], pizarra: ["#44566B", "#E5E9EE"]
+};
+const CAT_ESTILO = {
+  comida: ["c_comida", "terracota"], transporte: ["c_auto", "azul"], casa: ["c_casa", "ciruela"],
+  salud: ["c_salud", "frambuesa"], escuela: ["c_escuela", "teal"], deuda: ["c_tarjeta", "ocre"],
+  ropa: ["c_ropa", "orquidea"], gustos: ["c_gusto", "naranja"], otros: ["c_otros", "gris"],
+  nomina: ["c_gente", "azul"], oficina: ["c_edificio", "ciruela"], servicios: ["c_telefono", "pizarra"],
+  software: ["c_pantalla", "teal"], marketing: ["c_megafono", "naranja"], tramites: ["c_documento", "ocre"],
+  impuestos: ["c_porciento", "frambuesa"], honorarios: ["c_maletin", "pizarra"], insumos: ["c_lapiz", "oliva"],
+  viaticos: ["c_lugar", "terracota"], envios: ["c_caja", "orquidea"], comisiones: ["c_monedas", "ocre"],
+  otros_neg: ["c_otros", "gris"],
+  sueldo: ["c_cartera", "verde"], negocio: ["c_tienda", "azul"], apoyo: ["c_regalo", "teal"],
+  extra: ["c_reloj", "oliva"], otro_in: ["c_otros", "gris"], servicios_in: ["c_maletin", "pizarra"],
+  comision_in: ["c_monedas", "ocre"], intereses_in: ["c_sube", "verde"], renta_in: ["c_casa", "ciruela"],
+  otro_neg_in: ["c_otros", "gris"]
+};
+
+/** @returns {{i:string,c:string,b:string}} icono, tinta y fondo de la categoría */
+function estiloCat(cid) {
+  const e = CAT_ESTILO[cid] || CAT_ESTILO.otros;
+  const t = TONO[e[1]];
+  return { i: e[0], c: t[0], b: t[1] };
+}
+
+/** Variables CSS de color para un elemento de categoría. */
+function varsCat(cid) {
+  const e = estiloCat(cid);
+  return "--c:" + e.c + ";--cb:" + e.b;
+}
+
+/** Cuadro de color con el icono de la categoría (decorativo). */
+function iconoCat(cid, t, chico) {
+  return '<span class="cat-ico' + (chico ? " cat-ico--chico" : "") + '" style="' + varsCat(cid) +
+    '" aria-hidden="true">' + svg(estiloCat(cid).i, t || 18) + "</span>";
+}
+
+/** Pastilla con icono y nombre, para la columna "Categoría". */
+function pillCat(cid) {
+  return '<span class="cat-pill" style="' + varsCat(cid) + '">' + svg(estiloCat(cid).i, 13) +
+    "<span>" + esc(nombreCategoria(cid)) + "</span></span>";
+}
 
 /**
  * @param {string} clave llave de ICONO
@@ -1747,25 +2101,71 @@ function vistaDeudas() {
 }
 
 const SECCIONES = [
-  { id: "resumen",     rotulo: "Resumen",  icono: "resumen" },
-  { id: "movimientos", rotulo: "Movs",     icono: "lista" },
-  { id: "bolsas",      rotulo: "Bolsas",   icono: "bolsa" },
-  { id: "metas",       rotulo: "Metas",    icono: "meta" },
-  { id: "deudas",      rotulo: "Deudas",   icono: "deuda" }
+  { id: "resumen",     rotulo: "Resumen",  largo: "Resumen",     icono: "resumen" },
+  { id: "movimientos", rotulo: "Movs",     largo: "Movimientos", icono: "lista" },
+  { id: "bolsas",      rotulo: "Bolsas",   largo: "Bolsas",      icono: "bolsa" },
+  { id: "metas",       rotulo: "Metas",    largo: "Metas",       icono: "meta" },
+  { id: "deudas",      rotulo: "Deudas",   largo: "Deudas y cobros", icono: "deuda" }
 ];
+
+/** Miga de pan del encabezado: "Revive tu Espacio / Sección". */
+function pintarMiga() {
+  const miga = document.getElementById("miga");
+  if (!datos.perfil) { miga.innerHTML = ""; return; }
+  const s = SECCIONES.find(x => x.id === vistaActual) ||
+    { largo: "Ajustes y respaldo", icono: "engrane" };
+  miga.innerHTML = '<span class="miga__raiz">Revive tu Espacio</span>' +
+    '<span class="miga__sep" aria-hidden="true">/</span>' +
+    '<span class="miga__actual" aria-current="page">' + svg(s.icono, 17) + esc(s.largo) + "</span>";
+}
+
+/** Barra lateral de escritorio. En el teléfono no se ve: manda la barra inferior. */
+function pintarLateral() {
+  const lat = document.getElementById("lateral");
+  const p = datos.perfil;
+  const cuenta = {
+    movimientos: movimientosDe(desfase).length,
+    metas: datos.metas.length,
+    deudas: datos.deudas.length + (datos.porCobrar || []).filter(c => !c.cobrado).length
+  };
+  const item = (id, rotulo, icono, n) =>
+    '<button class="lat-item" type="button" data-ir="' + id + '"' +
+      (vistaActual === id ? ' aria-current="page"' : "") + ">" + svg(icono, 19) +
+      '<span class="lat-item__t">' + rotulo + "</span>" +
+      (n ? '<span class="lat-item__n">' + n + "</span>" : "") + "</button>";
+  lat.innerHTML =
+    '<div class="lat-marca"><span class="marca__sello" aria-hidden="true">' +
+      '<svg width="18" height="12" viewBox="0 0 22 12"><path d="M1.5 7.4C4.6 2.2 12.8.6 20.5 2.4c-2.4 5.4-8.6 8.7-14.4 7.6-2-.4-3.6-1.3-4.6-2.6Z" fill="currentColor"/></svg>' +
+      '</span><span class="marca__textos"><span class="marca__nombre">Revive tu Espacio</span>' +
+      '<span class="marca__ac">Mis finanzas · A.C.</span></span></div>' +
+    '<button class="lat-crear" type="button" data-abrir="movimiento">' + svg("mas", 18) + "Registrar movimiento</button>" +
+    '<div class="lat-rotulo">Mi espacio</div>' +
+    SECCIONES.map(s => item(s.id, s.largo, s.icono, cuenta[s.id])).join("") +
+    '<div class="lat-pie">' + item("ajustes", "Ajustes y respaldo", "engrane") +
+      '<div class="lat-yo"><span class="lat-yo__av" aria-hidden="true">' +
+        esc((p.nombre || "?").trim().charAt(0).toUpperCase()) + "</span>" +
+        '<span class="lat-yo__t"><b>' + esc(p.nombre) + "</b><span>Cortes por " +
+        esc(nombreCiclo(p.ciclo)) + "</span></span></div>" +
+    "</div>";
+}
 
 function pintarNav() {
   const nav = document.getElementById("nav");
+  const lat = document.getElementById("lateral");
   const hayPerfil = !!datos.perfil;
   nav.hidden = !hayPerfil;
+  lat.hidden = !hayPerfil;
+  document.body.classList.toggle("con-lateral", hayPerfil);
   document.getElementById("fab").hidden = !hayPerfil;
-  if (!hayPerfil) return;
+  pintarMiga();
+  if (!hayPerfil) { lat.innerHTML = ""; return; }
 
   nav.innerHTML = SECCIONES.map(s =>
     '<button class="nav__btn" type="button" data-ir="' + s.id + '"' +
     (vistaActual === s.id ? ' aria-current="page"' : "") + ">" +
-    svg(s.icono, 22) + "<span>" + s.rotulo + "</span><span class=\"nav__punto\"></span></button>"
+    '<span class="nav__ico">' + svg(s.icono, 22) + "</span><span>" + s.rotulo + "</span></button>"
   ).join("");
+  pintarLateral();
 }
 
 function pintar() {
@@ -1781,6 +2181,14 @@ function pintar() {
     ajustes: vistaAjustes
   };
   main.innerHTML = (mapa[vistaActual] || vistaResumen)();
+  if (vistaPintada !== vistaActual) {
+    vistaPintada = vistaActual;
+    main.classList.remove("vista-entra");
+    void main.offsetWidth;               // reinicia la animación
+    main.classList.add("vista-entra");
+    clearTimeout(temporizadorEntrada);
+    temporizadorEntrada = setTimeout(() => main.classList.remove("vista-entra"), 1000);
+  }
   // En monitores anchos el resumen se acomoda en dos columnas; el resto
   // se queda en una sola para no romper la lectura de las listas.
   if (vistaActual === "resumen") main.setAttribute("data-columnas", "2");
@@ -1903,15 +2311,58 @@ function avisoOtrosPeriodos() {
  * @param {"gasto"|"ingreso"} tipo
  * @returns {string} HTML
  */
+/**
+ * Dona del gasto por categoría: las cinco más pesadas en su color y el
+ * resto en gris. Las barras de abajo funcionan como su leyenda.
+ * @param {Array<[string,number]>} top categorías ordenadas de mayor a menor
+ * @param {number} total gasto del periodo
+ */
+function donaGastos(top, total) {
+  if (!total || !top.length) return "";
+  const R = 42, C = 2 * Math.PI * R;
+  const items = top.slice();
+  const suma = top.reduce((s, x) => s + x[1], 0);
+  if (total - suma > 0.5) items.push(["", total - suma]);
+  let acum = 0;
+  const segs = items.map(([cid, m]) => {
+    const largo = m / total * C;
+    const hueco = items.length > 1 ? Math.min(2.5, largo * 0.35) : 0;
+    const trazo = Math.max(0.01, largo - hueco);
+    const s = '<circle class="dona__seg" cx="50" cy="50" r="' + R + '" fill="none" stroke="' +
+      (cid ? estiloCat(cid).c : "#C9CCBF") + '" stroke-width="13" stroke-dasharray="' +
+      trazo.toFixed(2) + " " + C.toFixed(2) + '" stroke-dashoffset="' + (-acum).toFixed(2) +
+      '" transform="rotate(-90 50 50)" style="--circ:' + C.toFixed(2) + 'px"/>';
+    acum += largo;
+    return s;
+  }).join("");
+  const [mayor, montoMayor] = top[0];
+  const pctMayor = Math.round(montoMayor / total * 100);
+  const desc = "Gasto del periodo, " + fmt(total, true) + ": " +
+    items.map(([cid, m]) => (cid ? nombreCategoria(cid) : "lo demás") + " " +
+      Math.round(m / total * 100) + "%").join(", ");
+  return '<div class="dona-fila">' +
+    '<div class="dona"><svg viewBox="0 0 100 100" role="img" aria-label="' + esc(desc) + '">' +
+      '<circle cx="50" cy="50" r="' + R + '" fill="none" stroke="#EDEFE7" stroke-width="13"/>' + segs +
+    "</svg>" +
+    '<div class="dona__centro" aria-hidden="true"><span class="dona__rotulo">Salió</span>' +
+      '<span class="dona__monto num">' + fmt(total, true) + "</span></div></div>" +
+    '<div class="dona-datos"><div>Lo que más pesó<strong>' + esc(nombreCategoria(mayor)) +
+      " · " + pctMayor + "%</strong></div>" +
+      "<div>Repartido en<strong>" + Object.keys(totales(desfase).porCategoria).length +
+      " categorías</strong></div></div>" +
+  "</div>";
+}
+
 function filaCategoria(cid, monto, total, tipo) {
   const pct = Math.round(monto / (total || 1) * 100);
   return '<button class="barra-fila barra-fila--btn" type="button" ' +
     'data-catdet="' + esc(cid) + '" data-cattipo="' + tipo + '" ' +
     'aria-label="' + esc(nombreCategoria(cid)) + ": " + fmt(monto, true) + ", " + pct + '%. Ver detalle">' +
-    '<div class="barra-cab"><span class="barra-cab__nombre">' + esc(nombreCategoria(cid)) + "</span>" +
+    '<div class="barra-cab"><span class="barra-cab__nombre">' + iconoCat(cid, 15, true) +
+      '<span class="barra-cab__texto">' + esc(nombreCategoria(cid)) + "</span></span>" +
     '<span class="barra-cab__cifra num">' + fmt(monto, true) + " · " + pct + "%</span></div>" +
-    '<div class="barra"><div class="barra__relleno' + (tipo === "ingreso" ? " ingreso" : "") +
-    '" style="width:' + pct + '%"></div></div></button>';
+    '<div class="barra"><div class="barra__relleno" style="width:' + pct + "%;background:" +
+      estiloCat(cid).c + '"></div></div></button>';
 }
 
 /**
@@ -1991,11 +2442,11 @@ function graficaFlujo(t) {
 
   const conMov = dias.filter(k => t.porDia[k]).length;
   return '<div class="tarjeta"><h2 class="tarjeta__titulo">Cómo se movió el periodo</h2>' +
-    '<svg class="gflujo" viewBox="0 0 ' + W + " " + H + '" role="img" ' +
+    '<svg class="gflujo" viewBox="0 0 ' + W + " " + H + '" preserveAspectRatio="none" role="img" ' +
       'aria-label="Flujo diario: hubo movimientos en ' + conMov + " de " + dias.length +
       " días. Entró " + fmt(t.ingresos, true) + " y salió " + fmt(t.gastos, true) + '">' +
       '<line x1="0" y1="' + base + '" x2="' + W + '" y2="' + base +
-        '" stroke="var(--linea)" stroke-width="1"/>' +
+        '" stroke="var(--linea)" stroke-width="1" vector-effect="non-scaling-stroke"/>' +
       barras +
     "</svg>" +
     '<div class="gflujo__pie">' +
@@ -2100,8 +2551,12 @@ function vistaResumen() {
       '<p class="vacio__texto">Registra el primero y aquí verás en qué se te está yendo el dinero.</p>' +
       '<button class="btn" type="button" data-abrir="movimiento">Registrar un gasto</button></div>';
   } else {
+    html += donaGastos(topGastos, t.gastos);
     html += topGastos.map(([cid, monto]) =>
       filaCategoria(cid, monto, totalGasto, "gasto")).join("");
+    const resto = t.gastos - topGastos.reduce((s, x) => s + x[1], 0);
+    if (resto > 0.5)
+      html += '<div class="dona-resto"><i></i>Lo demás: ' + fmt(resto, true) + "</div>";
     const sinClasificar = t.porCategoria.otros || 0;
     if (sinClasificar / totalGasto > 0.4) {
       html += '<div class="nota" style="margin-top:var(--s-4)">' + svg("info", 18) +
@@ -2279,17 +2734,18 @@ function catsPresentes() {
  */
 function filaMovimiento(m) {
   const esIngreso = m.tipo === "ingreso";
-  return '<div class="reg">' +
+  const amb = usaAmbitos() && m.ambito === "negocio" ? '<span class="pastilla pastilla--amb">Negocio</span>' : "";
+  return '<div class="reg reg--mov">' +
     '<button class="reg__abrir" type="button" data-mov="' + m.id + '">' +
-      '<span class="reg__icono' + (esIngreso ? " ingreso" : "") + '">' +
-        svg(esIngreso ? "entra" : "sale", 17) + "</span>" +
+      iconoCat(m.categoria, 18) +
       '<span class="reg__cuerpo">' +
         '<span class="reg__nombre">' + esc(m.nota || nombreCategoria(m.categoria)) + "</span>" +
         '<span class="reg__meta">' + esc(nombreCategoria(m.categoria)) +
-          (m.metodo ? " · " + esc(m.metodo) : "") +
-          (usaAmbitos() && m.ambito === "negocio" ? '<span class="pastilla pastilla--amb">Negocio</span>' : "") +
+          (m.metodo ? " · " + esc(m.metodo) : "") + amb +
         "</span>" +
       "</span>" +
+      '<span class="reg__col reg__col--cat">' + pillCat(m.categoria) + amb + "</span>" +
+      '<span class="reg__col reg__col--metodo">' + esc(m.metodo || "—") + "</span>" +
       '<span class="reg__monto num ' + (esIngreso ? "ingreso" : "gasto") + '">' +
         (esIngreso ? "+" : "−") + fmt(m.monto) + "</span>" +
     "</button></div>";
@@ -2444,7 +2900,8 @@ function pintarListaMovs() {
     return;
   }
 
-  let html = "", dia = null;
+  let html = '<div class="movs-cab" aria-hidden="true"><span></span><span>Concepto</span>' +
+    "<span>Categoría</span><span>Método</span><span>Monto</span></div>", dia = null;
   visibles.forEach(m => {
     if (m.fecha !== dia) {
       dia = m.fecha;
@@ -2495,7 +2952,7 @@ function vistaMovimientos() {
     (cats.length > 1
       ? '<div class="chips" role="group" aria-label="Filtrar por categoría">' +
         cats.map(c => '<button type="button" class="chip" data-fcat="' + c.id + '" aria-pressed="' +
-          FILTRO.cats.includes(c.id) + '">' + esc(c.nombre) +
+          FILTRO.cats.includes(c.id) + '" style="' + varsCat(c.id) + '"><i class="chip__punto"></i>' + esc(c.nombre) +
           '<span class="chip__n">' + c.n + "</span></button>").join("") + "</div>"
       : "") +
 
@@ -2657,7 +3114,8 @@ function vistaBolsas() {
         ? "Te quedan " + fmt(resto, true) + " de esta bolsa"
         : "Te pasaste " + fmt(Math.abs(resto), true);
       return '<div class="barra-fila">' +
-        '<div class="barra-cab"><span class="barra-cab__nombre">' + esc(c.nombre) + "</span>" +
+        '<div class="barra-cab"><span class="barra-cab__nombre">' + iconoCat(c.id, 15, true) +
+          '<span class="barra-cab__texto">' + esc(c.nombre) + "</span></span>" +
         '<span class="barra-cab__cifra num">' + fmt(usado, true) + " / " + fmt(tope, true) + "</span></div>" +
         '<div class="barra"><div class="barra__relleno ' + nivel + '" style="width:' + pct + '%"></div></div>' +
         '<div class="barra-pie ' + nivel + '">' + (nivel ? svg("alerta", 15) : "") +
@@ -3085,8 +3543,9 @@ function hojaMovimiento() {
       const lista = categoriasDe(tipo, ambMov);
       if (!lista.some(c => c.id === catSel)) catSel = lista[0].id;
       caja.querySelector("#cats").innerHTML = lista.map(c =>
-        '<button type="button" class="ficha" data-cat="' + c.id + '" aria-pressed="' + (c.id === catSel) + '">' +
-        esc(c.nombre) + "</button>").join("");
+        '<button type="button" class="ficha" data-cat="' + c.id + '" aria-pressed="' + (c.id === catSel) +
+        '" style="' + varsCat(c.id) + '"><span class="ficha__ico" aria-hidden="true">' +
+        svg(estiloCat(c.id).i, 16) + "</span>" + esc(c.nombre) + "</button>").join("");
     }
     pintarCats();
 
