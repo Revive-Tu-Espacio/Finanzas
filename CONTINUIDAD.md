@@ -28,7 +28,7 @@ algo y no esté escrito aquí, esa frase es el criterio.
 | Aplicación | `finanzas-flax-pi.vercel.app` |
 | Backend | Supabase, proyecto `kbjtzvgafhmiuacyugag` |
 | Copia local de trabajo | `C:\Users\TechTailor\Documents\finanzas` (Windows / PowerShell) |
-| Todo el código | `index.html` — un solo archivo, ~371 KB, más la fuente `inter.woff2` |
+| Todo el código | `index.html` — un solo archivo, ~399 KB, más la fuente `inter.woff2` |
 
 No hay proceso de compilación. No hay `package.json`, ni `node_modules`, ni
 framework. El archivo que está en el repo es exactamente el que corre en el
@@ -147,6 +147,23 @@ Todo lo que entra a `datos` desde un archivo, la nube o el navegador pasa por
 `sanearEstado()` (sección 2-bis). **Si se agrega un campo nuevo al modelo, hay
 que agregarlo ahí**, o se perderá al recargar la página.
 
+### Borrados y repetidos
+
+Detalle en `docs/cierre-2026-12-27b-repetidos-borrados-y-comas.md`.
+
+- **Lo borrado deja huella:** `datos.borrados` guarda solo identificadores.
+  `persistir()` la llena sola; la nube la aprende con `supabase/09-borrados.sql`.
+- **Varias ventanas:** `persistir()` mezcla con lo que otra ventana haya
+  guardado. `persistir(true)` reemplaza todo: solo para borrar todo, restaurar
+  y traer de la nube.
+- **Repetidos:** se avisa, no se prohíbe (dos pasajes iguales existen). Un
+  formulario nuevo que cree registros usa `yaExiste()` + `frenarRepetido()`.
+
+### Campos de dinero
+
+Todo campo de cantidad lleva `data-dinero`, se **lee con `leerDinero()`** y se
+**llena con `textoDinero()`**. Nunca `parseFloat`: `parseFloat("30,000")` da 30.
+
 ## 5. Cómo se publica un cambio
 
 Desde PowerShell, en la carpeta del proyecto:
@@ -196,21 +213,11 @@ para que el `.ps1` sea ASCII puro y PowerShell 5.1 no meta mojibake.
 reconstrucción. Falta comparar sus permisos (`grant`) contra la base real,
 como indica la nota al final de ese archivo.
 
-### 2. Los borrados no se propagan a la nube
+### 2. Los borrados dependen de `supabase/09-borrados.sql`
 
-El respaldo hace *upsert* puro. Cada registro conserva su identificador, así
-que subir dos veces actualiza en vez de duplicar — eso está bien. Pero un
-movimiento borrado en el dispositivo sigue existiendo en la nube, y "Traer
-lo que hay en la nube" lo revive.
-
-Con 38 movimientos aún es manejable a mano. Conviene decidirlo antes de que
-crezca. Dos caminos:
-
-- Marca de borrado (*tombstone*): el registro se marca como eliminado en vez
-  de desaparecer, y el respaldo la propaga.
-- Reemplazo total: `importar_respaldo_json` borra todo lo del usuario y
-  vuelve a insertar. Más simple, pero peligroso si el respaldo llega
-  incompleto.
+Resuelto el 27-dic con marca de borrado. Si ese archivo no se ha corrido en
+Supabase, la app avisa "Falta actualizar la base" y lo borrado todavía puede
+regresar al traer desde otro dispositivo.
 
 ### 3. SMTP sin configurar
 
@@ -297,7 +304,8 @@ del navegador, no la app. La app es un solo archivo: si el error no apunta a
 
 - [ ] Permisos del esquema SQL comparados con la base real
 - [ ] SMTP propio configurado
-- [ ] Decidida la sincronización de borrados
+- [x] Decidida la sincronización de borrados
+- [ ] `supabase/09-borrados.sql` corrido en la base real
 - [x] Advertencias en el asistente de importación
 - [x] `manifest-src` en la CSP, en los dos lugares
 - [ ] Probado el ciclo completo en un teléfono real: alta, captura, respaldo,

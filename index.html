@@ -163,6 +163,10 @@ svg{flex:none}
 .btn[aria-expanded="true"]{background:var(--hover)}
 .btn__n{min-width:18px;height:18px;border-radius:5px;background:var(--negro);color:#fff;font-size:11px;font-weight:600;line-height:18px;text-align:center;padding:0 5px}
 .btn-grupo{display:flex;flex-wrap:wrap;gap:var(--s-2)}
+.btn-texto{border:none;background:transparent;padding:6px 8px;margin:-6px -8px;border-radius:7px;font-size:13px;font-weight:500;text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--tinta-tenue)}
+.btn-texto:hover{background:#EFEFF1}
+.nota-repetido{margin-bottom:var(--s-4)}
+label.celda{cursor:pointer;min-height:32px}
 .pila{display:grid;gap:var(--s-2)}
 
 .segmentos{display:flex;gap:2px;padding:3px;background:#F0F0F2;border-radius:var(--r-ctl)}
@@ -1287,7 +1291,9 @@ function estadoInicial() {
     presupuesto: {},
     metas: [],
     deudas: [],
-    porCobrar: []
+    porCobrar: [],
+    borrados: [],        // identificadores de lo borrado, para que no regrese
+    topesBorrados: []
   };
 }
 
@@ -1370,6 +1376,13 @@ function sanearEstado(x) {
   s.pestanaBalance = uno(e.pestanaBalance, ["debo", "cobrar"], "debo");
   s.colsOcultas = (Array.isArray(e.colsOcultas) ? e.colsOcultas : []).filter(c => ["cat", "fecha"].includes(c));
   if (num(e.ultimoRespaldo)) s.ultimoRespaldo = num(e.ultimoRespaldo);
+  const claves = (v, n, bien) => (Array.isArray(v) ? v : []).filter(c => typeof c === "string" && bien(c)).slice(-n);
+  s.borrados = claves(e.borrados, 5000, c => /^[\w.:-]{1,80}$/.test(c));
+  s.topesBorrados = claves(e.topesBorrados, 60, claveSegura);
+  const no = claves(e.noRepetidos, 500, c => c.length <= 300);
+  if (no.length) s.noRepetidos = no;
+  if (num(e.borradoEn)) s.borradoEn = num(e.borradoEn);
+  if (e.restaurado === true) s.restaurado = true;
   const imp = e.ultimaImportacion;
   if (imp && Array.isArray(imp.ids))
     s.ultimaImportacion = { ids: imp.ids.map(ident), cuando: num(imp.cuando) || 0, esCobrar: imp.esCobrar === true };
@@ -1380,7 +1393,8 @@ function sanearEstado(x) {
 
 /** @returns {boolean} si un estado no trae nada que valga la pena traer */
 function estadoVacioDeDatos(s) {
-  return !s.perfil && !s.movimientos.length && !s.metas.length && !s.deudas.length &&
+  // El perfil no cuenta: la base crea uno en blanco al registrarse.
+  return !s.movimientos.length && !s.metas.length && !s.deudas.length &&
     !s.porCobrar.length && !Object.keys(s.presupuesto).length;
 }
 
@@ -1629,13 +1643,338 @@ function avisar(texto) {
   temporizadorAviso = setTimeout(() => { el.hidden = true; }, 3200);
 }
 
-async function persistir() {
+
+/* ----------------------------------------------------------------
+   4-bis. GUARDAR SIN REVIVIR NI REPETIR
+
+   Tres cosas hacían que un registro borrado regresara o que uno
+   apareciera dos veces:
+     1. Dos ventanas abiertas: la segunda guardaba su copia vieja encima.
+     2. La nube no se enteraba de los borrados.
+     3. Capturar o importar otra vez algo que ya estaba.
+   Las dos primeras se resuelven aquí, en el único punto por donde pasa
+   todo guardado. Por eso ninguna función que borre necesita acordarse de
+   avisar: basta con quitar el registro y llamar a persistir().
+   ---------------------------------------------------------------- */
+
+const COLECCIONES = ["movimientos", "metas", "deudas", "porCobrar"];
+
+/** Cómo estaba lo guardado la última vez que esta ventana lo leyó o escribió. */
+let BASE = { texto: "", regs: {}, resto: {} };
+
+/** Toma el estado actual como punto de comparación. */
+function marcarBase(texto) {
+  const regs = {}, resto = {};
+  COLECCIONES.forEach(k => { regs[k] = new Map(datos[k].map(r => [r.id, JSON.stringify(r)])); });
+  Object.keys(datos).forEach(k => { if (!COLECCIONES.includes(k)) resto[k] = JSON.stringify(datos[k]); });
+  BASE = { texto, regs, resto };
+}
+
+/** Apunta lo que estaba y ya no está: es lo que la persona borró. */
+function anotarBorrados() {
+  const vivos = new Set();
+  COLECCIONES.forEach(k => datos[k].forEach(r => vivos.add(r.id)));
+  const lista = new Set(datos.borrados || []);
+  COLECCIONES.forEach(k => (BASE.regs[k] || new Map()).forEach((_, rid) => { if (!vivos.has(rid)) lista.add(rid); }));
+  datos.borrados = [...lista].filter(x => !vivos.has(x)).slice(-5000);
+
+  const antes = BASE.resto.presupuesto ? JSON.parse(BASE.resto.presupuesto) : {};
+  datos.topesBorrados = [...new Set((datos.topesBorrados || []).concat(Object.keys(antes)))].filter(c => !datos.presupuesto[c]);
+}
+
+/**
+ * Junta lo de esta ventana con lo que otra guardó mientras tanto.
+ * Regla: un borrado gana siempre; si las dos cambiaron el mismo
+ * registro, gana esta, que es la que se está usando.
+ * @param {object} otro estado guardado por la otra ventana, ya saneado
+ */
+function mezclarCon(otro) {
+  const fuera = new Set((otro.borrados || []).concat(datos.borrados || []));
+  COLECCIONES.forEach(k => {
+    const base = BASE.regs[k] || new Map(), suyos = new Map(otro[k].map(r => [r.id, r]));
+    datos[k] = datos[k].filter(r => {
+      if (fuera.has(r.id)) return false;
+      const s = suyos.get(r.id);
+      if (!s) return !base.has(r.id);          // lo quitó la otra ventana, o es nuevo de esta
+      if (JSON.stringify(r) === base.get(r.id)) Object.assign(r, s);   // aquí no se tocó: vale lo suyo
+      return true;
+    });
+    const mios = new Set(datos[k].map(r => r.id));
+    otro[k].forEach(s => { if (!mios.has(s.id) && !base.has(s.id) && !fuera.has(s.id)) datos[k].push(s); });
+  });
+  const baseP = BASE.resto.presupuesto ? JSON.parse(BASE.resto.presupuesto) : {};
+  Object.keys(Object.assign({}, otro.presupuesto, datos.presupuesto)).forEach(c => {
+    if (datos.presupuesto[c] !== baseP[c]) return;                     // lo cambió esta ventana
+    if (otro.presupuesto[c]) datos.presupuesto[c] = otro.presupuesto[c]; else delete datos.presupuesto[c];
+  });
+  Object.keys(otro).forEach(k => {
+    if (COLECCIONES.includes(k) || ["presupuesto", "borrados", "topesBorrados"].includes(k)) return;
+    if (JSON.stringify(datos[k]) === BASE.resto[k]) datos[k] = otro[k];
+  });
+  datos.borrados = [...fuera].slice(-5000);
+  datos.topesBorrados = [...new Set((datos.topesBorrados || []).concat(otro.topesBorrados || []))].filter(c => !datos.presupuesto[c]);
+}
+
+/**
+ * Guarda el estado.
+ * @param {boolean} [reemplazar] true cuando se sustituye todo a propósito
+ *   (restaurar, traer de la nube, borrar todo): no se mezcla con lo previo
+ */
+async function persistir(reemplazar) {
+  if (reemplazar !== true) {
+    anotarBorrados();
+    const guardado = await Almacen.leer();
+    if (guardado && JSON.stringify(guardado) !== BASE.texto) {
+      const otro = sanearEstado(guardado);
+      if (otro.borradoEn !== datos.borradoEn) {
+        // En otra ventana se borró, restauró o trajo todo: aquí ya no hay nada vigente.
+        datos = otro;
+        marcarBase(JSON.stringify(guardado));
+        avisar("Tus datos se reemplazaron en otra ventana. Revisa y captura de nuevo.");
+        return;
+      }
+      mezclarCon(otro);
+    }
+  } else datos.borradoEn = Date.now();
+
   const ok = await Almacen.guardar(datos);
+  marcarBase(JSON.stringify(datos));
   if (!ok && almacenDuradero) {
     almacenDuradero = false;
     avisar("Este navegador no permite guardar. Exporta tu respaldo antes de cerrar.");
   }
 }
+
+/** Al volver a esta ventana, muestra lo que otra haya guardado. */
+async function sincronizarVentana() {
+  if (Almacen.modo !== "local") return;
+  if (!document.getElementById("velo").hidden || !document.getElementById("panel").hidden) return;  // no interrumpir una captura
+  if (document.activeElement && document.activeElement.matches("#vista input, #vista select")) return;
+  const guardado = await Almacen.leer(), texto = guardado ? JSON.stringify(guardado) : "";
+  if (!guardado || texto === BASE.texto) return;
+  const ancla = datos.perfil && JSON.stringify([datos.perfil.ancla, datos.perfil.ciclo, datos.perfil.vistaPeriodo]);
+  datos = sanearEstado(guardado);
+  marcarBase(texto);
+  if (datos.perfil && ancla !== JSON.stringify([datos.perfil.ancla, datos.perfil.ciclo, datos.perfil.vistaPeriodo])) desfase = topeDesfase();
+  pintar();
+}
+window.addEventListener("storage", e => { if (e.key === "rte_finanzas_v1") sincronizarVentana(); });
+document.addEventListener("visibilitychange", () => { if (!document.hidden) sincronizarVentana(); });
+
+// Dos toques seguidos en "Guardar" no deben guardar dos veces.
+document.addEventListener("submit", e => {
+  const f = e.target, t = Date.now();
+  const paso = [...f.querySelectorAll("[data-paso]")].pop();
+  if (paso && paso.hidden) return;       // a medio camino, enviar solo avanza de paso
+  if (t - Number(f.dataset.enviado || 0) < 400) { e.preventDefault(); e.stopImmediatePropagation(); return; }
+  f.dataset.enviado = t;
+}, true);
+// Si corrigió algo, el siguiente envío es otro intento, no un doble toque.
+document.addEventListener("input", e => { if (e.target.form) delete e.target.form.dataset.enviado; }, true);
+
+/**
+ * Da identificador nuevo a los registros que alguna vez se borraron.
+ * Restaurar un respaldo es querer de vuelta lo que trae; sin esto la nube
+ * los reconocería como borrados y los volvería a quitar.
+ */
+function revivirBorrados(estado, borrados) {
+  const fuera = new Set(borrados);
+  COLECCIONES.forEach(k => estado[k].forEach(r => { if (fuera.has(r.id)) r.id = id(); }));
+}
+
+/* --- Repetidos ----------------------------------------------------- */
+
+const limpiarTexto = s => normalizar(s).replace(/[^a-z0-9]+/g, " ").trim();
+
+/**
+ * Qué hace que dos registros sean "el mismo".
+ * @param {string} col colección
+ * @param {object} r registro
+ */
+function claveRepetido(col, r) {
+  if (col === "movimientos") return claveMovimiento(r) + (limpiarTexto(r.nota) ? "" : "|" + r.categoria);
+  if (col === "porCobrar") return [r.ambito || "personal", limpiarTexto(r.persona), limpiarTexto(r.concepto), Number(r.monto).toFixed(2)].join("|");
+  return limpiarTexto(r.nombre);
+}
+
+/** @returns {object|undefined} el registro ya guardado que coincide */
+function yaExiste(col, r) {
+  const k = claveRepetido(col, r);
+  return datos[col].find(x => !x.cobrado && claveRepetido(col, x) === k);
+}
+
+/** Un movimiento del mismo monto y tipo con pocos días de diferencia. */
+function movimientoParecido(tipo, monto, fecha) {
+  return datos.movimientos.find(m => m.tipo === tipo && Math.abs(m.monto - monto) < 0.005 &&
+    Math.abs(diasEntre(aFecha(m.fecha), aFecha(fecha))) <= 3);
+}
+
+/**
+ * Frena el primer intento de guardar algo que ya está y lo explica. No lo
+ * prohíbe: dos pasajes iguales el mismo día existen. Un segundo toque guarda.
+ * @returns {boolean} true si hay que detenerse
+ */
+function frenarRepetido(form, clave, texto) {
+  const boton = form.querySelector('[type="submit"]') || document.querySelector('[type="submit"][form="' + form.id + '"]');
+  if (!boton.dataset.texto) boton.dataset.texto = boton.textContent;
+  let nota = form.querySelector(".nota-repetido");
+  if (!clave || form.dataset.repetido === clave) return false;
+  form.dataset.repetido = clave;
+  if (!nota) {
+    nota = document.createElement("div");
+    nota.className = "nota nota--alerta nota-repetido";
+    nota.setAttribute("role", "alert");
+    const lugar = form.contains(boton) ? boton.closest(".pila, .pie-form") || boton : null;
+    if (lugar) lugar.before(nota); else form.querySelector("[data-paso]:not([hidden])").appendChild(nota);
+  }
+  nota.innerHTML = svg("alerta", 17) + "<div><strong>Parece repetido.</strong> " + esc(texto) + "</div>";
+  boton.textContent = "Guardar de todos modos";
+  nota.scrollIntoView({ block: "nearest" });
+  return true;
+}
+
+/** Grupos de registros iguales, sin los que la persona ya dijo que están bien. */
+function buscarRepetidos() {
+  const bien = new Set(datos.noRepetidos || []), G = [];
+  COLECCIONES.forEach(col => {
+    const m = new Map();
+    datos[col].forEach(r => {
+      if (r.cobrado) return;
+      const k = claveRepetido(col, r) + (col === "deudas" ? "|" + r.saldo : col === "metas" ? "|" + r.objetivo : "");
+      if (!m.has(k)) m.set(k, []);
+      m.get(k).push(r);
+    });
+    m.forEach((l, k) => {
+      const clave = (col + ":" + l.length + ":" + k).slice(0, 300);
+      if (l.length < 2 || bien.has(clave)) return;
+      // Se queda el que tenga abonos; si ninguno, el más antiguo.
+      G.push({ col, clave, regs: l.slice().sort((a, b) => (b.abonado || b.ahorrado || 0) - (a.abonado || a.ahorrado || 0) || (a.creado || 0) - (b.creado || 0)) });
+    });
+  });
+  return G;
+}
+
+/** Revisión de repetidos: propone cuáles quitar y la persona decide. */
+function hojaRepetidos() {
+  const G = buscarRepetidos();
+  if (!G.length) {
+    abrirHoja("Registros repetidos", estadoVacio("ok", "Sin repetidos", "No hay movimientos, cobros, deudas ni metas que se vean iguales."));
+    return;
+  }
+  const tipo = { movimientos: "Movimiento", porCobrar: "Por cobrar", deudas: "Deuda", metas: "Meta" };
+  const cols = [{ id: "n", t: "Registro" }, { id: "m", t: "Monto", w: "w-monto", der: true }];
+  const filas = G.map((g, i) =>
+    '<tr class="dg__grupo" role="row"><td role="cell" colspan="2"><div class="dg__grupo-in"><b>' + tipo[g.col] + " · " + g.regs.length +
+      ' iguales</b><button class="btn-texto" type="button" data-conservar="' + i + '">No son repetidos</button></div></td></tr>' +
+    g.regs.map((r, j) => {
+      const f = r.fecha || r.fechaPromesa || r.fechaMeta;
+      const sub = [f && FMT_DIA.format(aFecha(f)), g.col === "movimientos" ? nombreCategoria(r.categoria) : r.persona ? r.concepto : "",
+        r.abonado ? "con abonos por " + fmt(r.abonado, true) : ""].filter(Boolean).join(" · ");
+      return '<tr role="row" data-grupo="' + i + '">' + td('<label class="celda"><input type="checkbox" data-rep="' + i + ":" + j + '"' + (j ? " checked" : "") + '><span class="celda__t"><span class="celda__n">' +
+        esc(r.nota || r.persona || r.nombre || r.concepto || nombreCategoria(r.categoria)) + '</span><span class="celda__s">' + esc(sub) + "</span></span></label>", "c-p") +
+        td('<span class="monto">' + fmt(g.col === "deudas" ? r.saldo : g.col === "metas" ? r.objetivo : r.monto) + "</span>", "c-m der") + "</tr>";
+    }).join("")).join("");
+  abrirHoja("Registros repetidos",
+    '<p class="texto">Se quitan los marcados. De cada grupo dejé uno sin marcar: el que tiene abonos o el más antiguo.</p>' +
+    '<div class="tarjeta tarjeta--tabla">' + tablaDatos("rep", cols, filas, "Registros repetidos") + "</div>" +
+    '<div class="pie-form"><button class="btn" type="button" id="rep-quitar"></button>' +
+      '<button class="btn btn--fantasma" type="button" data-cerrar>Cancelar</button></div>', caja => {
+    const boton = caja.querySelector("#rep-quitar");
+    const marcados = () => [...caja.querySelectorAll("[data-rep]:checked")];
+    const contar = () => { const n = marcados().length; boton.disabled = !n; boton.textContent = n === 1 ? "Quitar 1 repetido" : "Quitar " + n + " repetidos"; };
+    contar();
+    caja.addEventListener("change", contar);
+    caja.addEventListener("click", async e => {
+      const b = e.target.closest("[data-conservar]");
+      if (!b) return;
+      datos.noRepetidos = (datos.noRepetidos || []).concat(G[b.dataset.conservar].clave).slice(-500);
+      await persistir(); pintar(); hojaRepetidos();
+    });
+    boton.addEventListener("click", async () => {
+      boton.disabled = true;
+      const quitados = marcados().map(x => { const [i, j] = x.dataset.rep.split(":"); return { col: G[i].col, r: G[i].regs[j] }; });
+      const ids = new Set(quitados.map(q => q.r.id));
+      COLECCIONES.forEach(k => { datos[k] = datos[k].filter(r => !ids.has(r.id)); });
+      await persistir(); pintar();
+      abrirHoja("Listo", estadoVacio("ok", quitados.length === 1 ? "Se quitó 1 repetido" : "Se quitaron " + quitados.length + " repetidos",
+        Nube.activa ? "Guarda en la nube para que también se quiten de ahí." : "Si te equivocaste, puedes deshacerlo ahora.",
+        '<div class="btn-grupo" style="justify-content:center"><button class="btn" type="button" data-cerrar>Terminar</button>' +
+          '<button class="btn btn--fantasma" type="button" id="rep-deshacer">Deshacer</button></div>'), c2 => {
+        c2.querySelector("#rep-deshacer").addEventListener("click", async () => {
+          quitados.forEach(q => datos[q.col].push(Object.assign({}, q.r, { id: id() })));
+          await persistir(); cerrarHoja(); avisar("Regresaron los " + quitados.length); pintar();
+        });
+      });
+    });
+  });
+}
+
+/* ----------------------------------------------------------------
+   4-ter. CAMPOS DE DINERO
+   Las cantidades se escriben con comas de miles a la vista (30,000).
+   Un campo con data-dinero SIEMPRE se lee con leerDinero() y se llena
+   con textoDinero(): parseFloat("30,000") da 30.
+   ---------------------------------------------------------------- */
+
+/** @returns {number} NaN si no hay cantidad */
+function leerDinero(texto) {
+  const s = String(texto ?? "").replace(/[$,\s]/g, "");
+  return s ? Number(s) : NaN;
+}
+
+/** @param {number|string|null} n  @returns {string} "30,000" o "1,250.50"; vacío si no hay número */
+function textoDinero(n) {
+  if (n === null || n === undefined || n === "" || !Number.isFinite(Number(n))) return "";
+  const [e, d] = Number(n).toFixed(2).split(".");
+  return ponerComas(e) + (d === "00" ? "" : "." + d);
+}
+
+function ponerComas(enteros) { return enteros.replace(/\B(?=(\d{3})+$)/g, ","); }
+
+/** Acomoda lo escrito sin mover el cursor de su lugar. */
+function acomodarDinero(campo, pegado) {
+  let t = campo.value, cursor = campo.selectionStart ?? t.length;
+  if (pegado) {
+    // "1.234,50" y "1234,50" llegan así de otros programas: ahí la coma es el decimal.
+    if (/^\D*\d{1,3}(\.\d{3})+,\d{1,2}\D*$/.test(t) || /^\D*\d+,\d{1,2}\D*$/.test(t)) t = t.replace(/\./g, "").replace(",", ".");
+    const n = leerDinero(t.replace(/[^\d.,]/g, ""));
+    if (Number.isFinite(n)) t = textoDinero(n);
+    cursor = t.length;
+  }
+  const solo = x => { let punto = false; return x.replace(/[^\d.]/g, "").replace(/\./g, () => punto ? "" : (punto = true, ".")); };
+  const limpio = solo(t);
+  let antes = solo(t.slice(0, cursor)).length;
+  let [e, d] = limpio.split(".");
+  const ceros = e.length - e.replace(/^0+(?=\d)/, "").length;
+  e = e.slice(ceros); antes = Math.max(0, antes - ceros);
+  if (d !== undefined && !e) { e = "0"; antes++; }
+  // Más de doce cifras no es una cantidad: se queda lo que había, nunca un número recortado.
+  if (e.length > 12) { campo.value = campo.dataset.previo || ""; return; }
+  const nuevo = ponerComas(e) + (d === undefined ? "" : "." + d.slice(0, 2));
+  campo.dataset.previo = nuevo;
+  if (campo.value === nuevo) return;
+  campo.value = nuevo;
+  if (document.activeElement !== campo) return;
+  let i = 0;
+  for (let vistos = 0; i < nuevo.length && vistos < antes; i++) if (nuevo[i] !== ",") vistos++;
+  campo.setSelectionRange(i, i);
+}
+
+// En captura: quien escuche "input" después ya ve la cantidad acomodada.
+document.addEventListener("input", e => {
+  if (e.target.matches?.("[data-dinero]") && !e.isComposing) acomodarDinero(e.target, /^insertFrom(Paste|Drop)/.test(e.inputType || ""));
+}, true);
+document.addEventListener("change", e => {
+  if (e.target.matches?.("[data-dinero]")) { acomodarDinero(e.target); e.target.value = textoDinero(leerDinero(e.target.value)); }
+}, true);
+// Al borrar sobre una coma se borra la cifra de junto; si no, la coma volvería a salir y parecería trabado.
+document.addEventListener("beforeinput", e => {
+  const c = e.target;
+  if (!c.matches?.("[data-dinero]") || c.selectionStart !== c.selectionEnd) return;
+  const i = c.selectionStart;
+  if (e.inputType === "deleteContentBackward" && c.value[i - 1] === ",") c.setSelectionRange(i - 1, i - 1);
+  if (e.inputType === "deleteContentForward" && c.value[i] === ",") c.setSelectionRange(i + 1, i + 1);
+}, true);
 
 /* ----------------------------------------------------------------
    5. ICONOS  (SVG en línea; nunca emojis)
@@ -2013,8 +2352,8 @@ function vestirSelects(raiz) {
 function campoCantidad(idCampo, atributos) {
   return '<div class="numero">' +
     '<button type="button" data-suma="-50" tabindex="-1" aria-label="Restar 50 pesos">' + svg("menos", 18) + "</button>" +
-    '<input class="entrada" id="' + idCampo + '" type="number" inputmode="decimal" min="0.01" step="0.01" ' +
-      'placeholder="0.00" autocomplete="off" required ' + (atributos || "") + ">" +
+    '<input class="entrada" id="' + idCampo + '" type="text" inputmode="decimal" autocomplete="off" data-dinero ' +
+      'placeholder="0.00" required ' + (atributos || "") + ">" +
     '<button type="button" data-suma="50" tabindex="-1" aria-label="Sumar 50 pesos">' + svg("mas", 18) + "</button></div>";
 }
 
@@ -2412,10 +2751,16 @@ function borrarMovimiento(rid) {
 async function repetirMovimiento(rid) {
   const m = datos.movimientos.find(x => x.id === rid);
   if (!m) return;
-  datos.movimientos.push(Object.assign({}, m, { id: id(), fecha: aISO(hoy()), creado: Date.now() }));
-  await persistir();
-  avisar("Registrado otra vez, con fecha de hoy");
-  pintar();
+  const copia = Object.assign({}, m, { id: id(), fecha: aISO(hoy()), creado: Date.now() });
+  const guardar = async () => {
+    datos.movimientos.push(copia);
+    await persistir();
+    avisar("Registrado otra vez, con fecha de hoy");
+    pintar();
+  };
+  if (yaExiste("movimientos", copia))
+    confirmar("Ya está registrado hoy", "Ya tienes " + (m.nota || nombreCategoria(m.categoria)) + " por " + fmt(m.monto) + " con fecha de hoy. ¿Quieres guardar otro igual?", "Sí, guardar otro", guardar);
+  else await guardar();
 }
 
 function quitarMeta(rid) {
@@ -2616,6 +2961,14 @@ function calcularAlertas() {
       texto: "Llevas 80% o más de lo que habías asignado. Todavía puedes frenar." });
   }
 
+  /* --- Repetidos --- */
+  const rep = buscarRepetidos();
+  if (rep.length) {
+    const n = rep.reduce((s, g) => s + g.regs.length - 1, 0);
+    A.push({ nivel: "atencion", titulo: n === 1 ? "Hay un registro que parece repetido" : "Hay " + n + " registros que parecen repetidos", repetidos: true,
+      texto: "Contar dos veces lo mismo descuadra tus totales. Revísalos y quita los que sobren." });
+  }
+
   /* --- Resultado del periodo --- */
   if (t.gastos > t.ingresos && t.ingresos > 0) {
     A.push({ nivel: "atencion", titulo: "Gastaste más de lo que entró", ir: "resumen",
@@ -2691,6 +3044,7 @@ function hojaAlertas() {
           '<div class="alerta__c"><span class="alerta__titulo">' + esc(a.titulo) + "</span>" +
           '<p class="alerta__texto">' + esc(a.texto) + "</p>" +
           (a.dato ? '<span class="alerta__dato">' + esc(a.dato) + "</span>" : "") +
+          (a.repetidos ? '<button class="btn btn--fantasma" type="button" data-repetidos>Revisar' + svg("derecha", 15) + "</button>" : "") +
           (a.ir ? '<button class="btn btn--fantasma" type="button" data-ir="' + a.ir + '">Revisar' + svg("derecha", 15) + "</button>" : "") +
         "</div></div>").join("")
     : estadoVacio("ok", "Nada que revisar",
@@ -2901,12 +3255,12 @@ function hojaTope(cid) {
   const usado = totales(desfase).porCategoria[cid] || 0;
   abrirHoja("Tope de " + nombreCategoria(cid),
     '<form id="form-tope" novalidate><div class="campo"><label for="tp-monto">¿Cuánto por ' + nombreCiclo(datos.perfil.ciclo) + "?</label>" +
-      campoCantidad("tp-monto", 'value="' + (datos.presupuesto[cid] || "") + '"') + '<p class="campo__ayuda">Llevas gastado ' + fmt(usado, true) +
+      campoCantidad("tp-monto", 'value="' + textoDinero(datos.presupuesto[cid] || null) + '"') + '<p class="campo__ayuda">Llevas gastado ' + fmt(usado, true) +
       ' en lo que estás viendo.</p><p class="campo__error" id="err-tope" role="alert" hidden></p></div>' +
     '<button class="btn btn--bloque" type="submit">Guardar tope</button></form>', caja => {
     caja.querySelector("#form-tope").addEventListener("submit", async e => {
       e.preventDefault();
-      const campo = caja.querySelector("#tp-monto"), v = parseFloat(campo.value);
+      const campo = caja.querySelector("#tp-monto"), v = leerDinero(campo.value);
       if (!Number.isFinite(v) || v <= 0) { mostrarErrorEn(caja.querySelector("#err-tope"), "Escribe un tope mayor a cero.", campo); return; }
       datos.presupuesto[cid] = Math.round(v * 100) / 100;
       await persistir(); cerrarHoja(); avisar("Tope actualizado"); pintar();
@@ -2943,7 +3297,7 @@ function vistaBienvenida() {
       '<div class="campo"><label for="p-ancla">¿Qué día empezó tu periodo?</label>' +
         '<input class="entrada" id="p-ancla" name="ancla" type="date" value="' + hoyISO + '" required></div>',
       '<div class="campo"><label for="p-ingreso">Ingreso aproximado</label>' +
-        '<input class="entrada" id="p-ingreso" name="ingreso" type="number" inputmode="decimal" min="0" step="0.01" placeholder="0.00">' +
+        '<input class="entrada" id="p-ingreso" name="ingreso" type="text" inputmode="decimal" autocomplete="off" data-dinero placeholder="0.00">' +
         '<p class="campo__ayuda">Sirve para sugerirte tus bolsas de gasto. Si no lo sabes, déjalo vacío.</p></div>' +
         '<div id="alta-resumen"></div>'
     ]) + "</form></div>";
@@ -3325,13 +3679,13 @@ function movsFiltrados() {
   let m = movimientosDe(desfase);
   if (FILTRO.tipo !== "todos") m = m.filter(x => x.tipo === FILTRO.tipo);
   if (FILTRO.cats.length) m = m.filter(x => FILTRO.cats.includes(x.categoria));
-  const q = normalizar(FILTRO.texto);
+  const q = normalizar(FILTRO.texto), cifras = /^[$\d.,\s]+$/.test(q) ? q.replace(/[$,\s]/g, "") : "";
   if (q) {
     m = m.filter(x =>
       normalizar(x.nota).includes(q) ||
       normalizar(nombreCategoria(x.categoria)).includes(q) ||
       normalizar(x.metodo).includes(q) ||
-      String(x.monto).includes(q));
+      (cifras && String(x.monto).includes(cifras)));
   }
   if (FILTRO.montoMin !== null) m = m.filter(x => x.monto >= FILTRO.montoMin);
   if (FILTRO.montoMax !== null) m = m.filter(x => x.monto <= FILTRO.montoMax);
@@ -3429,17 +3783,16 @@ function htmlPaginador(total, paginas) {
  * cuatro campos más ahí adentro la volverían ilegible.
  */
 function hojaFiltros() {
-  const v = x => (x === null || x === undefined ? "" : String(x));
   abrirHoja("Filtrar",
     '<form id="form-filtros" novalidate>' +
       '<p class="texto">' +
         "Se aplica dentro del periodo que tienes abierto. Deja vacío lo que no quieras usar.</p>" +
       '<div class="campo"><label>Monto</label>' +
         '<div class="campo-par">' +
-          '<input class="entrada" id="f-min" type="number" inputmode="decimal" min="0" ' +
-            'placeholder="Desde" aria-label="Monto desde" value="' + esc(v(FILTRO.montoMin)) + '">' +
-          '<input class="entrada" id="f-max" type="number" inputmode="decimal" min="0" ' +
-            'placeholder="Hasta" aria-label="Monto hasta" value="' + esc(v(FILTRO.montoMax)) + '">' +
+          '<input class="entrada" id="f-min" type="text" inputmode="decimal" autocomplete="off" data-dinero ' +
+            'placeholder="Desde" aria-label="Monto desde" value="' + textoDinero(FILTRO.montoMin) + '">' +
+          '<input class="entrada" id="f-max" type="text" inputmode="decimal" autocomplete="off" data-dinero ' +
+            'placeholder="Hasta" aria-label="Monto hasta" value="' + textoDinero(FILTRO.montoMax) + '">' +
         "</div></div>" +
       '<div class="campo"><label>Fecha</label>' +
         '<div class="campo-par">' +
@@ -3464,7 +3817,7 @@ function hojaFiltros() {
         e.preventDefault();
         const num = id => {
           const t = caja.querySelector(id).value.trim();
-          return t === "" ? null : Number(t);
+          return t === "" ? null : leerDinero(t);
         };
         const min = num("#f-min"), max = num("#f-max");
         const desde = caja.querySelector("#f-desde").value;
@@ -3579,7 +3932,7 @@ function panelMovimiento(movId) {
   const metodos = METODOS.includes(m.metodo) || !m.metodo ? METODOS : METODOS.concat(m.metodo);
   const cuerpo =
     '<form id="form-editar" novalidate>' +
-      '<div class="campo"><label for="ed-monto">Monto</label>' + campoCantidad("ed-monto", 'value="' + m.monto + '"') +
+      '<div class="campo"><label for="ed-monto">Monto</label>' + campoCantidad("ed-monto", 'value="' + textoDinero(m.monto) + '"') +
         '<p class="campo__error" id="err-editar" role="alert" hidden></p></div>' +
       '<div class="campo"><label for="ed-nota">Concepto</label>' +
         '<input class="entrada" id="ed-nota" type="text" maxlength="60" value="' + esc(m.nota || "") + '"></div>' +
@@ -3625,7 +3978,7 @@ function panelMovimiento(movId) {
     caja.querySelector("#ed-cancelar").addEventListener("click", cerrarPanel);
     caja.querySelector("#form-editar").addEventListener("submit", async e => {
       e.preventDefault();
-      const campo = caja.querySelector("#ed-monto"), monto = Math.round(parseFloat(campo.value) * 100) / 100;
+      const campo = caja.querySelector("#ed-monto"), monto = Math.round(leerDinero(campo.value) * 100) / 100;
       if (!Number.isFinite(monto) || monto <= 0) {
         mostrarErrorEn(caja.querySelector("#err-editar"), "Escribe una cantidad mayor a cero.", campo); return;
       }
@@ -3905,7 +4258,7 @@ function vistaAjustes() {
         '<div class="campo"><label for="a-ancla">Inicio del periodo</label>' +
           '<input class="entrada" id="a-ancla" type="date" value="' + esc(p.ancla) + '"></div>' +
         '<div class="campo"><label for="a-ingreso">Ingreso estimado</label>' +
-          '<input class="entrada" id="a-ingreso" type="number" inputmode="decimal" min="0" step="0.01" value="' + (Number(p.ingresoEstimado) || "") + '">' +
+          '<input class="entrada" id="a-ingreso" type="text" inputmode="decimal" autocomplete="off" data-dinero value="' + textoDinero(p.ingresoEstimado || null) + '">' +
           '<p class="campo__ayuda">Lo que recibes en cada periodo.</p></div>' +
         '<button class="btn btn--bloque" type="submit">Guardar cambios</button></form>'],
     ["aj-ambito", "Personal y negocio", "Si tienes un negocio, sepáralo de tus gastos personales. Aparece un selector al capturar y puedes ver cada uno por separado.",
@@ -3920,11 +4273,13 @@ function vistaAjustes() {
         '<input type="file" id="entrada-import" accept="application/json,.json" class="sr-only">' +
         '<label class="btn btn--fantasma" for="entrada-import">Restaurar un respaldo</label></div>'],
     ["aj-nube", "Nube", Nube.activa
-        ? "Activada para " + esc(Nube.correo) + ". Tus datos siguen viviendo en este dispositivo; la nube es una copia."
+        ? "Activada para " + esc(Nube.correo) + ". Tus datos siguen viviendo en este dispositivo; la nube es una copia." +
+          (datos.borrados.length ? " <strong>Tienes " + datos.borrados.length + (datos.borrados.length === 1 ? " borrado" : " borrados") + " sin avisar a la nube:</strong> guarda para que no regresen." : "")
         : "Si pierdes el teléfono, pierdes lo capturado. Con la nube queda una copia y puedes entrar desde otro dispositivo. Es opcional: sin ella la app funciona igual.",
       '<div class="btn-grupo">' + (Nube.activa
         ? '<button class="btn" type="button" data-nube="subir">' + svg("nube_sube", 16) + "Guardar ahora</button>" +
           '<button class="btn btn--fantasma" type="button" data-nube="bajar">' + svg("nube_baja", 16) + "Traer lo que hay en la nube</button>" +
+          '<button class="btn btn--fantasma" type="button" data-nube="igualar">Quitar de la nube lo que ya no está aquí</button>' +
           '<button class="btn btn--peligro" type="button" data-nube="salir">Cerrar sesión</button>'
         : '<button class="btn" type="button" data-nube="entrar">' + svg("nube", 16) + "Activar la nube</button>") + "</div>"],
     ["aj-archivos", "Descargar movimientos", "Elige un periodo y llévatelo en Excel, PDF o CSV: para tu control, para un trámite o para quien te acompaña en la asociación.",
@@ -3937,6 +4292,8 @@ function vistaAjustes() {
       '<div class="btn-grupo"><button class="btn btn--fantasma" type="button" id="btn-reclasificar">' + svg("etiqueta", 16) + "Revisar propuesta</button>" +
       (datos.ultimaReclasificacion && datos.ultimaReclasificacion.length
         ? '<button class="btn btn--peligro" type="button" id="btn-deshacer-rc">Revertir la última (' + datos.ultimaReclasificacion.length + ")</button>" : "") + "</div>"],
+    ["aj-repetidos", "Repetidos", "Busca movimientos, cobros, deudas y metas que se guardaron dos veces. Tú decides cuáles quitar.",
+      '<button class="btn btn--fantasma" type="button" data-repetidos>' + svg("duplicar", 16) + "Buscar repetidos</button>"],
     ["aj-borrar", "Borrar todo", "Elimina de este dispositivo tus movimientos, bolsas, metas, deudas y cuentas por cobrar. No se puede deshacer.",
       '<button class="btn btn--peligro" type="button" id="btn-borrar-todo">Borrar todos mis datos</button>']
   ];
@@ -4058,18 +4415,21 @@ function hojaMovimiento(cid) {
     caja.querySelector("#form-mov").addEventListener("submit", async e => {
       e.preventDefault();
       const campo = caja.querySelector("#m-monto");
-      const monto = Math.round(parseFloat(campo.value) * 100) / 100;
+      const monto = Math.round(leerDinero(campo.value) * 100) / 100;
       if (!Number.isFinite(monto) || monto <= 0) {
         mostrarErrorEn(caja.querySelector("#err-monto"), "Escribe una cantidad mayor a cero.", campo);
         return;
       }
-      datos.movimientos.push({
+      const nuevo = {
         id: id(), tipo, monto, categoria: catSel,
         fecha: caja.querySelector("#m-fecha").value || aISO(hoy()),
         metodo: caja.querySelector("#m-metodo").value,
         nota: caja.querySelector("#m-nota").value.trim(),
         ambito: ambMov, creado: Date.now()
-      });
+      };
+      if (yaExiste("movimientos", nuevo) && frenarRepetido(e.target, claveRepetido("movimientos", nuevo),
+        "Ya tienes " + (tipo === "gasto" ? "un gasto" : "un ingreso") + " de " + fmt(monto) + " con el mismo concepto y la misma fecha.")) return;
+      datos.movimientos.push(nuevo);
       await persistir();
       cerrarHoja();
       avisar(tipo === "gasto" ? "Gasto registrado" : "Ingreso registrado");
@@ -4085,8 +4445,8 @@ function hojaBolsas() {
   // Las del negocio solo estorban a quien no lo separa; si ya tienen tope, se muestran.
   const conNeg = c => c.amb !== "negocio" || usaAmbitos() || datos.presupuesto[c.id] > 0;
   const campo = c => '<div class="tope"><label for="b-' + c.id + '">' + iconoCat(c.id, 15, true) + "<span>" + esc(c.nombre) + "</span></label>" +
-    '<input class="entrada" id="b-' + c.id + '" data-bolsa="' + c.id + '" type="number" inputmode="decimal" min="0" step="0.01" ' +
-    'placeholder="Sin tope" value="' + (datos.presupuesto[c.id] || "") + '"></div>';
+    '<input class="entrada" id="b-' + c.id + '" data-bolsa="' + c.id + '" type="text" inputmode="decimal" autocomplete="off" data-dinero ' +
+    'placeholder="Sin tope" value="' + textoDinero(datos.presupuesto[c.id] || null) + '"></div>';
   const pers = CATEGORIAS_GASTO.filter(c => c.amb !== "negocio"), neg = CATEGORIAS_GASTO.filter(c => c.amb === "negocio" && conNeg(c));
   abrirHoja("Repartir mi dinero",
     '<form id="form-bolsas" novalidate><p class="texto">Deja en blanco lo que no quieras controlar todavía. ' +
@@ -4098,7 +4458,7 @@ function hojaBolsas() {
     const salida = caja.querySelector("#suma-bolsas");
     function recalcular() {
       let suma = 0;
-      caja.querySelectorAll("[data-bolsa]").forEach(i => { suma += parseFloat(i.value) || 0; });
+      caja.querySelectorAll("[data-bolsa]").forEach(i => { suma += leerDinero(i.value) || 0; });
       salida.textContent = "Repartido: " + fmt(suma, true) +
         (ref ? " de " + fmt(ref, true) + (suma > ref ? ". Te pasaste de tu ingreso." : "") : "");
     }
@@ -4109,7 +4469,7 @@ function hojaBolsas() {
       const nuevo = {};
       Object.keys(datos.presupuesto).forEach(k => { if (!caja.querySelector('[data-bolsa="' + k + '"]')) nuevo[k] = datos.presupuesto[k]; });
       caja.querySelectorAll("[data-bolsa]").forEach(i => {
-        const v = parseFloat(i.value);
+        const v = leerDinero(i.value);
         if (Number.isFinite(v) && v > 0) nuevo[i.dataset.bolsa] = Math.round(v * 100) / 100;
       });
       datos.presupuesto = nuevo;
@@ -4128,9 +4488,9 @@ function hojaMeta(metaId) {
       '<div class="campo"><label for="g-nombre">¿Para qué es?</label>' +
         '<input class="entrada" id="g-nombre" type="text" maxlength="40" required placeholder="Ej. reparar el techo" value="' + esc(m ? m.nombre : "") + '"></div>' +
       '<div class="campo"><label for="g-objetivo">¿Cuánto necesitas?</label>' +
-        '<input class="entrada" id="g-objetivo" type="number" inputmode="decimal" min="1" step="0.01" required placeholder="0.00" value="' + (m ? m.objetivo : "") + '"></div>' +
+        '<input class="entrada" id="g-objetivo" type="text" inputmode="decimal" autocomplete="off" data-dinero required placeholder="0.00" value="' + (m ? textoDinero(m.objetivo) : "") + '"></div>' +
       '<div class="campo"><label for="g-ahorrado">¿Cuánto llevas ya?</label>' +
-        '<input class="entrada" id="g-ahorrado" type="number" inputmode="decimal" min="0" step="0.01" value="' + (m ? m.ahorrado : 0) + '"></div>' +
+        '<input class="entrada" id="g-ahorrado" type="text" inputmode="decimal" autocomplete="off" data-dinero value="' + textoDinero(m ? m.ahorrado : 0) + '"></div>' +
       '<div class="campo"><label for="g-fecha">¿Para cuándo?</label>' +
         '<input class="entrada" id="g-fecha" type="date"' + (m ? "" : ' min="' + aISO(hoy()) + '"') + ' value="' + esc(m && m.fechaMeta || "") + '">' +
         '<p class="campo__ayuda">Opcional. Si pones fecha, te calculo cuánto apartar cada periodo.</p></div>' +
@@ -4140,13 +4500,15 @@ function hojaMeta(metaId) {
     caja.querySelector("#form-meta").addEventListener("submit", async e => {
       e.preventDefault();
       const nombre = caja.querySelector("#g-nombre").value.trim();
-      const objetivo = parseFloat(caja.querySelector("#g-objetivo").value);
+      const objetivo = leerDinero(caja.querySelector("#g-objetivo").value);
       if (!nombre || !Number.isFinite(objetivo) || objetivo <= 0) {
         mostrarErrorEn(caja.querySelector("#err-meta"), "Necesito el nombre y un monto mayor a cero."); return;
       }
       const v = { nombre, objetivo: Math.round(objetivo * 100) / 100,
-        ahorrado: Math.round(Math.max(0, parseFloat(caja.querySelector("#g-ahorrado").value) || 0) * 100) / 100,
+        ahorrado: Math.round(Math.max(0, leerDinero(caja.querySelector("#g-ahorrado").value) || 0) * 100) / 100,
         fechaMeta: caja.querySelector("#g-fecha").value || null };
+      const igual = yaExiste("metas", v);
+      if (igual && igual !== m && frenarRepetido(e.target, claveRepetido("metas", v), "Ya tienes una meta llamada " + igual.nombre + ".")) return;
       if (m) Object.assign(m, v); else datos.metas.push(Object.assign({ id: id() }, v));
       await persistir(); cerrarHoja(); avisar(m ? "Meta actualizada" : "Meta creada"); pintar();
     });
@@ -4164,7 +4526,7 @@ function hojaAbono(metaId) {
       '<button class="btn btn--bloque" type="submit">Abonar</button></form>', caja => {
     caja.querySelector("#form-abono").addEventListener("submit", async e => {
       e.preventDefault();
-      const campo = caja.querySelector("#ab-monto"), v = parseFloat(campo.value);
+      const campo = caja.querySelector("#ab-monto"), v = leerDinero(campo.value);
       if (!Number.isFinite(v) || v <= 0) { mostrarErrorEn(caja.querySelector("#err-abono"), "Escribe cuánto abonas.", campo); return; }
       m.ahorrado = Math.round((m.ahorrado + v) * 100) / 100;
       await persistir(); cerrarHoja();
@@ -4183,10 +4545,10 @@ function hojaDeuda(deudaId) {
       '<div class="campo"><label for="d-nombre">¿A quién le debes?</label>' +
         '<input class="entrada" id="d-nombre" type="text" maxlength="40" required placeholder="Ej. tarjeta del banco" value="' + esc(d ? d.nombre : "") + '"></div>' +
       '<div class="campo"><label for="d-saldo">¿Cuánto debes hoy?</label>' +
-        '<input class="entrada" id="d-saldo" type="number" inputmode="decimal" min="1" step="0.01" required placeholder="0.00" value="' + (d ? d.saldo : "") + '">' +
+        '<input class="entrada" id="d-saldo" type="text" inputmode="decimal" autocomplete="off" data-dinero required placeholder="0.00" value="' + (d ? textoDinero(d.saldo) : "") + '">' +
         (d ? '<p class="campo__ayuda">Para registrar un pago usa Abonar; aquí solo se corrige el saldo.</p>' : "") + "</div>" +
       '<div class="campo"><label for="d-pago">¿Cuánto pagas al mes?</label>' +
-        '<input class="entrada" id="d-pago" type="number" inputmode="decimal" min="0" step="0.01" placeholder="0.00" value="' + (d && d.pagoMensual || "") + '"></div>' +
+        '<input class="entrada" id="d-pago" type="text" inputmode="decimal" autocomplete="off" data-dinero placeholder="0.00" value="' + textoDinero(d && d.pagoMensual || null) + '"></div>' +
       '<div class="campo"><label for="d-tasa">Tasa anual (%)</label>' +
         '<input class="entrada" id="d-tasa" type="number" inputmode="decimal" min="0" max="200" step="0.1" placeholder="Ej. 45" value="' + (d && d.tasa || "") + '">' +
         '<p class="campo__ayuda">Opcional. Viene en tu estado de cuenta como CAT o tasa anual.</p></div>' +
@@ -4196,13 +4558,16 @@ function hojaDeuda(deudaId) {
     caja.querySelector("#form-deuda").addEventListener("submit", async e => {
       e.preventDefault();
       const nombre = caja.querySelector("#d-nombre").value.trim();
-      const saldo = parseFloat(caja.querySelector("#d-saldo").value);
+      const saldo = leerDinero(caja.querySelector("#d-saldo").value);
       if (!nombre || !Number.isFinite(saldo) || saldo <= 0) {
         mostrarErrorEn(caja.querySelector("#err-deuda"), "Necesito el nombre y el saldo que debes."); return;
       }
       const v = { nombre, saldo: Math.round(saldo * 100) / 100,
-        pagoMensual: Math.max(0, parseFloat(caja.querySelector("#d-pago").value) || 0),
+        pagoMensual: Math.max(0, leerDinero(caja.querySelector("#d-pago").value) || 0),
         tasa: Math.max(0, parseFloat(caja.querySelector("#d-tasa").value) || 0) };
+      const igual = yaExiste("deudas", v);
+      if (igual && igual !== d && frenarRepetido(e.target, claveRepetido("deudas", v),
+        "Ya tienes registrada " + igual.nombre + " con saldo de " + fmt(igual.saldo) + ". Para corregirla, usa Editar.")) return;
       if (d) Object.assign(d, v); else datos.deudas.push(Object.assign({ id: id() }, v));
       await persistir(); cerrarHoja(); avisar(d ? "Deuda actualizada" : "Deuda registrada"); pintar();
     });
@@ -4228,7 +4593,7 @@ function panelAbonoDeuda(deudaId, montoInicial) {
         'Debes hoy <strong style="color:var(--tinta)">' + fmt(d.saldo) + "</strong>" +
         (d.abonado ? ". Ya has abonado " + fmt(d.abonado, true) + "." : ".") + "</p>" +
       '<div class="campo"><label for="ad-monto">¿Cuánto abonas?</label>' +
-        campoCantidad("ad-monto", sugerido ? 'value="' + sugerido + '"' : "") +
+        campoCantidad("ad-monto", sugerido ? 'value="' + textoDinero(sugerido) + '"' : "") +
         (sugerido && !montoInicial ? '<p class="campo__ayuda">Te sugiero tu pago mensual. Puedes cambiarlo.</p>' : "") + "</div>" +
       '<button class="btn btn--fantasma btn--bloque" type="button" id="ad-todo" style="margin-bottom:var(--s-4)">' +
         "Liquidarla completa (" + fmt(d.saldo, true) + ")</button>" +
@@ -4244,11 +4609,11 @@ function panelAbonoDeuda(deudaId, montoInicial) {
   abrirPanel("Abonar a " + d.nombre, cuerpo, caja => {
     caja.querySelector("#ad-todo").addEventListener("click", () => {
       const c = caja.querySelector("#ad-monto");
-      c.value = d.saldo; c.focus();
+      c.value = textoDinero(d.saldo); c.focus();
     });
     caja.querySelector("#form-abono-deuda").addEventListener("submit", async e => {
       e.preventDefault();
-      const monto = parseFloat(caja.querySelector("#ad-monto").value);
+      const monto = leerDinero(caja.querySelector("#ad-monto").value);
       const err = caja.querySelector("#err-abono-deuda");
       if (!Number.isFinite(monto) || monto <= 0) {
         err.hidden = false;
@@ -4263,6 +4628,10 @@ function panelAbonoDeuda(deudaId, montoInicial) {
       }
       const fecha = caja.querySelector("#ad-fecha").value || aISO(hoy());
       if (caja.querySelector("#ad-gasto").checked) {
+        // El mismo pago capturado antes a mano contaría dos veces.
+        const antes = movimientoParecido("gasto", monto, fecha);
+        if (antes && frenarRepetido(e.target, antes.id + "|" + monto + "|" + fecha, "Ya tienes un gasto de " + fmt(monto) + " del " +
+          FMT_DIA.format(aFecha(antes.fecha)) + (antes.nota ? " (" + antes.nota + ")" : "") + ". Si es este mismo pago, desmarca la casilla.")) return;
         datos.movimientos.push({
           id: id(), tipo: "gasto", monto: Math.round(monto * 100) / 100,
           categoria: "deuda", fecha, metodo: "", nota: "Abono a " + d.nombre,
@@ -5226,9 +5595,12 @@ function importarJSON(archivo) {
       }
       const limpio = sanearEstado(entrante);
       if (!limpio.perfil) limpio.perfil = datos.perfil;
+      revivirBorrados(limpio, (datos.borrados || []).concat(limpio.borrados));
+      limpio.borrados = [...new Set((datos.borrados || []).concat(limpio.borrados))];
+      limpio.restaurado = true;      // al subir, hay que revisar contra lo borrado en la nube
       datos = limpio;
       if (datos.perfil) desfase = topeDesfase();
-      await persistir();
+      await persistir(true);
       vistaActual = "resumen";
       pintar();
       const perdidos = entrante.movimientos.length - limpio.movimientos.length;
@@ -5514,24 +5886,27 @@ function hojaCobrar() {
     activarPasos(form, PASOS_COBRO, {
       fin: "Guardar cuenta", lugar: lugarAcciones(caja),
       validar: [() => {
-        const monto = parseFloat(v("#cb-monto")), mal = !v("#cb-concepto") || !Number.isFinite(monto) || monto <= 0;
+        const monto = leerDinero(v("#cb-monto")), mal = !v("#cb-concepto") || !Number.isFinite(monto) || monto <= 0;
         mostrarErrorEn(caja.querySelector("#err-cobrar"), mal ? "Necesito el concepto y un monto mayor a cero." : "");
         return !mal;
       }],
       alCambiar: n => {
         if (n === 2) caja.querySelector("#cb-resumen").innerHTML = paquete([
-          ["Concepto", esc(v("#cb-concepto"))], ["Monto", fmt(parseFloat(v("#cb-monto")) || 0)],
+          ["Concepto", esc(v("#cb-concepto"))], ["Monto", fmt(leerDinero(v("#cb-monto")) || 0)],
           ["Quién", esc(v("#cb-persona") || "Sin nombre")], ["Carpeta", esc(v("#cb-carpeta") || "Sin carpeta")]]);
       }
     });
     form.addEventListener("submit", async e => {
       e.preventDefault();
-      datos.porCobrar.push({
-        id: id(), concepto: v("#cb-concepto"), monto: Math.round(parseFloat(v("#cb-monto")) * 100) / 100,
+      const nueva = {
+        id: id(), concepto: v("#cb-concepto"), monto: Math.round(leerDinero(v("#cb-monto")) * 100) / 100,
         persona: v("#cb-persona") || null, tipo: v("#cb-tipo"), carpeta: v("#cb-carpeta") || null,
         ambito: amb, fecha: v("#cb-fecha") || null, fechaPromesa: v("#cb-promesa") || null,
         abonado: 0, cobrado: false, fechaCobro: null, creado: Date.now()
-      });
+      };
+      if (yaExiste("porCobrar", nueva) && frenarRepetido(form, claveRepetido("porCobrar", nueva),
+        "Ya tienes pendiente esa cuenta, de la misma persona y por " + fmt(nueva.monto) + ".")) return;
+      datos.porCobrar.push(nueva);
       await persistir(); cerrarHoja(); avisar("Registrado"); pintar();
     });
   }, true);
@@ -5554,7 +5929,7 @@ function panelAbonoCobro(cobroId, montoInicial) {
         'Te debe <strong style="color:var(--tinta)">' + fmt(saldo) + "</strong>" +
         (c.abonado ? ". Ya te ha pagado " + fmt(c.abonado, true) + " de " + fmt(c.monto, true) + "." : ".") + "</p>" +
       '<div class="campo"><label for="ac-monto">¿Cuánto te pagó?</label>' +
-        campoCantidad("ac-monto", montoInicial ? 'value="' + montoInicial + '"' : "") + '</div>' +
+        campoCantidad("ac-monto", montoInicial ? 'value="' + textoDinero(montoInicial) + '"' : "") + '</div>' +
       '<button class="btn btn--fantasma btn--bloque" type="button" id="ac-todo" style="margin-bottom:var(--s-4)">' +
         "Me pagó todo (" + fmt(saldo, true) + ")</button>" +
       '<div class="campo"><label for="ac-fecha">¿Cuándo?</label>' +
@@ -5569,11 +5944,11 @@ function panelAbonoCobro(cobroId, montoInicial) {
   abrirPanel("Pago de " + quien, cuerpo, caja => {
     caja.querySelector("#ac-todo").addEventListener("click", () => {
       const m = caja.querySelector("#ac-monto");
-      m.value = saldo; m.focus();
+      m.value = textoDinero(saldo); m.focus();
     });
     caja.querySelector("#form-abono-cobro").addEventListener("submit", async e => {
       e.preventDefault();
-      const monto = parseFloat(caja.querySelector("#ac-monto").value);
+      const monto = leerDinero(caja.querySelector("#ac-monto").value);
       const err = caja.querySelector("#err-abono-cobro");
       if (!Number.isFinite(monto) || monto <= 0) {
         err.hidden = false;
@@ -5588,6 +5963,10 @@ function panelAbonoCobro(cobroId, montoInicial) {
       }
       const fecha = caja.querySelector("#ac-fecha").value || aISO(hoy());
       if (caja.querySelector("#ac-ingreso").checked) {
+        // El mismo pago capturado antes a mano contaría dos veces.
+        const antes = movimientoParecido("ingreso", monto, fecha);
+        if (antes && frenarRepetido(e.target, antes.id + "|" + monto + "|" + fecha, "Ya tienes un ingreso de " + fmt(monto) + " del " +
+          FMT_DIA.format(aFecha(antes.fecha)) + (antes.nota ? " (" + antes.nota + ")" : "") + ". Si es este mismo pago, desmarca la casilla.")) return;
         datos.movimientos.push({
           id: id(), tipo: "ingreso", monto: Math.round(monto * 100) / 100,
           categoria: c.ambito === "negocio" ? "negocio" : "otro_in",
@@ -6173,23 +6552,28 @@ function construirImportacion() {
   let k = 0;
   crudos.forEach(c => { c.fecha = c.fechaOriginal || repartidas[k++]; });
 
-  if (IMP.destino === "cobrar") {
-    return { registros: crudos, duplicados: [], descartados, esCobrar: true };
-  }
-
-  const existentes = new Set(datos.movimientos.map(claveMovimiento));
+  // Se compara por cantidad: si el archivo trae dos iguales y ya hay uno,
+  // entra solo el que falta. Volver a cargar el mismo archivo no agrega nada.
+  // Cuando el archivo no trae fechas, las reparte la app y cambian según el
+  // día en que se importe: en ese caso se compara el mes, no el día.
+  const esCobrar = IMP.destino === "cobrar", conFecha = IMP.mapa.fecha >= 0;
+  const clave = r => esCobrar
+    // Sin persona ni ámbito: el archivo no los trae y se completan después a mano.
+    ? claveRepetido("porCobrar", Object.assign({}, r, { persona: "", ambito: "" })) + (conFecha ? "|" + r.fecha : "")
+    : claveMovimiento(conFecha ? r : Object.assign({}, r, { fecha: r.fecha.slice(0, 7) }));
+  const cuantos = new Map();
+  datos[esCobrar ? "porCobrar" : "movimientos"].forEach(r => { const k = clave(r); cuantos.set(k, (cuantos.get(k) || 0) + 1); });
   const registros = [], duplicados = [];
   crudos.forEach(c => {
-    const mov = {
+    const r = esCobrar ? c : {
       id: id(), tipo: IMP.destino === "ingreso" ? "ingreso" : "gasto",
       monto: c.monto, categoria: c.categoria, clasificado: c.clasificado, fecha: c.fecha,
       metodo: "", nota: c.concepto, ambito: c.ambito, creado: Date.now()
     };
-    const clave = claveMovimiento(mov);
-    if (existentes.has(clave)) duplicados.push(mov);
-    else { existentes.add(clave); registros.push(mov); }
+    const k = clave(esCobrar ? Object.assign({ }, c, { concepto: c.concepto || "Sin concepto" }) : r), n = cuantos.get(k) || 0;
+    if (n) { cuantos.set(k, n - 1); duplicados.push(r); } else registros.push(r);
   });
-  return { registros, duplicados, descartados, esCobrar: false };
+  return { registros, duplicados, descartados, esCobrar };
 }
 
 function pasoResumen(caja) {
@@ -6206,7 +6590,8 @@ function pasoResumen(caja) {
 
   if (!r.registros.length) {
     html += '<div class="nota nota--alerta">' + svg("alerta", 17) +
-      "<div>No hay nada que importar. Revisa qué es cada columna en el paso 3.</div></div>";
+      "<div>" + (r.duplicados.length ? "Todo lo de este bloque ya estaba registrado. No se va a repetir nada."
+        : "No hay nada que importar. Revisa qué es cada columna en el paso 3.") + "</div></div>";
   } else {
     const cols = [{ id: "n", t: "Primeros registros" }, { id: "m", t: "Monto", w: "w-monto", der: true }];
     html += '<div class="tarjeta tarjeta--tabla">' + tablaDatos("imp", cols, r.registros.slice(0, 6).map(x =>
@@ -6388,30 +6773,125 @@ function hojaNube() {
 /** Sube el estado completo a la nube, con confirmación del resultado. */
 async function subirALaNube() {
   avisar("Guardando en la nube…");
+  if (datos.restaurado) {
+    // Tras restaurar un respaldo: lo que la nube recuerda como borrado
+    // vuelve con otro identificador, o lo quitaría otra vez.
+    const prev = await Nube.bajar();
+    if (!prev.ok) { avisar(prev.mensaje); if (prev.codigo === "SESION") pintar(); return false; }
+    revivirBorrados(datos, sanearEstado(prev.datos).borrados);
+    delete datos.restaurado;
+    await persistir(true);
+  }
+  await persistir();
+  const enviados = datos.borrados.slice(), topes = datos.topesBorrados.slice();
   const r = await Nube.subir(datos);
-  if (!r.ok) { avisar(r.mensaje); if (r.codigo === "SESION") pintar(); return; }
-  const c = r.datos;
-  avisar(c && c.movimientos != null
-    ? "Guardado: " + c.movimientos + " movimientos y " + (c.por_cobrar || 0) + " por cobrar."
+  if (!r.ok) { avisar(r.mensaje); if (r.codigo === "SESION") pintar(); return false; }
+  const c = r.datos || {};
+  const recuerda = Array.isArray(c.borrados);     // false si falta correr 09-borrados.sql
+  let quitados = 0;
+  if (recuerda) {
+    const fuera = new Set(c.borrados);
+    COLECCIONES.forEach(k => {
+      const antes = datos[k].length;
+      datos[k] = datos[k].filter(x => !fuera.has(x.id));
+      quitados += antes - datos[k].length;
+    });
+    await persistir();
+    // La nube ya los recuerda: no hace falta seguir cargándolos aquí.
+    const ya = new Set(enviados.concat(c.borrados));
+    datos.borrados = datos.borrados.filter(x => !ya.has(x));
+    datos.topesBorrados = datos.topesBorrados.filter(x => !topes.includes(x));
+    marcarBase(BASE.texto);
+    await persistir();
+  }
+  pintar();
+  if (!recuerda && enviados.length) {
+    console.error("La base no tiene 09-borrados.sql: los borrados no se aplicaron en la nube.");
+    avisar("Guardado, pero la nube aún conserva " + enviados.length + " borrados. Falta actualizar la base.");
+  } else avisar(c.movimientos != null
+    ? "Guardado: " + c.movimientos + " movimientos y " + (c.por_cobrar || 0) + " por cobrar." +
+      (quitados ? " Se quitaron " + quitados + " que borraste en otro dispositivo." : "")
     : "Guardado en la nube.");
+  return true;
+}
+
+/** Descarga la copia de la nube, ya revisada y sin lo que se borró aquí. */
+async function leerNube() {
+  avisar("Consultando la nube…");
+  const r = await Nube.bajar();
+  if (!r.ok) { avisar(r.mensaje); if (r.codigo === "SESION") pintar(); return null; }
+  const limpio = sanearEstado(r.datos);
+  const fuera = new Set(datos.borrados.concat(limpio.borrados));
+  COLECCIONES.forEach(k => { limpio[k] = limpio[k].filter(x => !fuera.has(x.id)); });
+  datos.topesBorrados.forEach(c => { delete limpio.presupuesto[c]; });
+  return limpio;
+}
+
+/** Cuántos registros tiene un estado, en palabras. */
+function contarEstado(s) {
+  const n = (v, uno, varios) => v + " " + (v === 1 ? uno : varios);
+  return n(s.movimientos.length, "movimiento", "movimientos") + ", " + n(s.porCobrar.length, "cobro", "cobros") + ", " +
+    n(s.deudas.length, "deuda", "deudas") + " y " + n(s.metas.length, "meta", "metas");
+}
+
+/**
+ * Quita de la nube lo que no está en este dispositivo. Sirve para los
+ * registros que se borraron antes de que la nube recordara los borrados.
+ */
+async function igualarNube() {
+  const nube = await leerNube();
+  if (!nube) return;
+  const sobran = [];
+  COLECCIONES.forEach(k => {
+    const aqui = new Set(datos[k].map(x => x.id));
+    nube[k].forEach(x => { if (!aqui.has(x.id)) sobran.push({ k, x }); });
+  });
+  if (!sobran.length) { avisar("La nube no tiene nada que no esté aquí."); return; }
+  const cols = [{ id: "n", t: "Está en la nube y no aquí" }, { id: "m", t: "Monto", w: "w-monto", der: true }];
+  const filas = sobran.slice(0, 50).map(({ k, x }) => '<tr role="row">' +
+    td(celdaPrincipal("", x.nota || x.persona || x.nombre || x.concepto || nombreCategoria(x.categoria),
+      esc([{ movimientos: x.tipo === "ingreso" ? "Ingreso" : "Gasto", metas: "Meta", deudas: "Deuda", porCobrar: "Por cobrar" }[k],
+        x.fecha && FMT_DIA.format(aFecha(x.fecha))].filter(Boolean).join(" · "))), "c-p") +
+    td('<span class="monto">' + fmt(x.monto || x.saldo || x.objetivo || 0) + "</span>", "c-m der") + "</tr>").join("");
+  abrirHoja("Igualar la nube",
+    '<p class="texto">La nube tiene ' + sobran.length + (sobran.length === 1 ? " registro que no está" : " registros que no están") +
+      " en este dispositivo. Quítalos solo si los borraste tú. Si los capturaste en otro equipo, primero usa Traer lo que hay en la nube.</p>" +
+    '<div class="tarjeta tarjeta--tabla">' + tablaDatos("sob", cols, filas, "Registros que sobran en la nube") + "</div>" +
+    (sobran.length > 50 ? '<p class="texto">y ' + (sobran.length - 50) + " más.</p>" : "") +
+    '<div class="pie-form"><button class="btn btn--peligro" type="button" id="nb-igualar">Quitar ' + sobran.length + " de la nube</button>" +
+      '<button class="btn btn--fantasma" type="button" data-cerrar>Cancelar</button></div>', caja => {
+    caja.querySelector("#nb-igualar").addEventListener("click", async e => {
+      e.currentTarget.disabled = true;
+      datos.borrados = [...new Set(datos.borrados.concat(sobran.map(o => o.x.id)))];
+      cerrarHoja();
+      await subirALaNube();
+    });
+  });
 }
 
 /** Trae el estado de la nube. Pide confirmación: reemplaza lo local. */
-function bajarDeLaNube() {
+async function bajarDeLaNube() {
+  const limpio = await leerNube();
+  if (!limpio) return;
+  // Una nube vacía nunca debe borrar lo que hay en el dispositivo.
+  if (estadoVacioDeDatos(limpio)) { avisar("La nube está vacía. No se cambió nada."); return; }
+  const enNube = new Set();
+  COLECCIONES.forEach(k => limpio[k].forEach(x => enNube.add(x.id)));
+  const sinSubir = COLECCIONES.reduce((n, k) => n + datos[k].filter(x => !enNube.has(x.id)).length, 0);
   confirmar("Traer mis datos",
-    "Lo que está en la nube va a reemplazar lo que tienes en este dispositivo. " +
-    "Si aquí capturaste algo que no has subido, se pierde.",
+    "La nube tiene " + contarEstado(limpio) + ". Va a reemplazar lo de este dispositivo: " + contarEstado(datos) + "." +
+    (sinSubir ? " Ojo: " + sinSubir + (sinSubir === 1 ? " registro de aquí no está en la nube y se perdería." : " registros de aquí no están en la nube y se perderían.") +
+      " Si los quieres, primero guarda en la nube." : ""),
     "Sí, traer",
     async () => {
-      const r = await Nube.bajar();
-      if (!r.ok) { avisar(r.mensaje); return; }
-      const limpio = sanearEstado(r.datos);
-      // Una nube vacía nunca debe borrar lo que hay en el dispositivo.
-      if (estadoVacioDeDatos(limpio)) { avisar("La nube está vacía. No se cambió nada."); return; }
-      if (!limpio.perfil) limpio.perfil = datos.perfil;
+      if (!limpio.perfil || limpio.perfil.nombre === "Sin nombre") limpio.perfil = datos.perfil;
+      limpio.borrados = datos.borrados;             // los que aún no se han subido
+      limpio.topesBorrados = datos.topesBorrados;
+      if (datos.ultimoRespaldo) limpio.ultimoRespaldo = datos.ultimoRespaldo;
+      if (datos.noRepetidos) limpio.noRepetidos = datos.noRepetidos;
       datos = limpio;
       desfase = topeDesfase();
-      await persistir();
+      await persistir(true);
       avisar("Datos traídos de la nube.");
     });
 }
@@ -6431,8 +6911,8 @@ document.addEventListener("click", async e => {
   const sm = t.closest("[data-suma]");
   if (sm) {
     const campo = sm.parentElement.querySelector("input");
-    const v = Math.max(0, Math.round(((parseFloat(campo.value) || 0) + Number(sm.dataset.suma)) * 100) / 100);
-    campo.value = v || "";
+    const v = Math.max(0, Math.round(((leerDinero(campo.value) || 0) + Number(sm.dataset.suma)) * 100) / 100);
+    campo.value = v ? textoDinero(v) : "";
     campo.removeAttribute("aria-invalid");
     campo.dispatchEvent(new Event("input", { bubbles: true }));
     return;
@@ -6592,10 +7072,12 @@ document.addEventListener("click", async e => {
     const acc = nb.dataset.nube;
     if (acc === "entrar") { hojaNube(); return; }
     if (acc === "subir")  { await subirALaNube(); return; }
-    if (acc === "bajar")  { bajarDeLaNube(); return; }
+    if (acc === "bajar")  { await bajarDeLaNube(); return; }
+    if (acc === "igualar") { await igualarNube(); return; }
     if (acc === "salir")  { confirmarSalirNube(); return; }
   }
 
+  if (t.closest("[data-repetidos]")) { hojaRepetidos(); return; }
   if (t.closest("#campana")) { hojaAlertas(); return; }
   if (t.closest("#btn-importar")) { hojaImportar(); return; }
   if (t.closest("#btn-reclasificar")) { hojaReclasificar(); return; }
@@ -6650,6 +7132,7 @@ document.addEventListener("click", async e => {
       async () => {
         await Almacen.borrar();
         datos = estadoInicial();
+        await persistir(true);
         vistaActual = "resumen"; desfase = 0;
         FILTRO.texto = ""; FILTRO.tipo = "todos"; FILTRO.cats = []; cobrosAbiertos.clear();
         avisar("Todo borrado");
@@ -6671,7 +7154,7 @@ document.addEventListener("submit", async e => {
     const ciclo = f.querySelector('.seg-ciclo[aria-pressed="true"]').dataset.ciclo;
     datos.perfil = {
       nombre, ciclo, ancla,
-      ingresoEstimado: Math.max(0, parseFloat(f.querySelector("#p-ingreso").value) || 0)
+      ingresoEstimado: Math.max(0, leerDinero(f.querySelector("#p-ingreso").value) || 0)
     };
     datos.estrategiaDeuda = "nieve";
     desfase = topeDesfase();
@@ -6688,7 +7171,7 @@ document.addEventListener("submit", async e => {
     datos.perfil.nombre = f.querySelector("#a-nombre").value.trim() || datos.perfil.nombre;
     datos.perfil.ciclo = f.querySelector('.seg-ciclo[aria-pressed="true"]').dataset.ciclo;
     datos.perfil.ancla = f.querySelector("#a-ancla").value || datos.perfil.ancla;
-    datos.perfil.ingresoEstimado = Math.max(0, parseFloat(f.querySelector("#a-ingreso").value) || 0);
+    datos.perfil.ingresoEstimado = Math.max(0, leerDinero(f.querySelector("#a-ingreso").value) || 0);
     desfase = topeDesfase();
     await persistir();
     avisar("Cambios guardados");
@@ -6740,7 +7223,9 @@ window.addEventListener("unhandledrejection", ev => {
   if (guardado && typeof guardado === "object") {
     datos = sanearEstado(guardado);
     if (datos.perfil) desfase = topeDesfase();
-  }
+    marcarBase(JSON.stringify(guardado));
+    if (JSON.stringify(datos) !== BASE.texto) await persistir();   // deja escrita la versión revisada
+  } else marcarBase("");
   if (Almacen.modo === "memoria") almacenDuradero = false;
 
   // Le pide al navegador que trate estos datos como permanentes. Sin esto,
