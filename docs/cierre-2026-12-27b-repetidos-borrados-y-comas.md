@@ -2,6 +2,10 @@
 
 Repetidos, borrados que regresaban y comas en las cantidades.
 
+**Estado: publicado.** Commit `f505108`, 27-dic 16:16 h. La página en línea se
+comparó con el archivo entregado y es idéntica (399,453 bytes). El SQL se
+corrió en Supabase y dio el resultado esperado.
+
 ## Qué pasaba
 
 | Causa | Antes | Ahora |
@@ -27,8 +31,8 @@ Resultado esperado al final: `true | 1 | false | true`.
 
 ## Cantidades
 
-Comas mientras se escribe, en todos los campos de cantidad. El buscador encuentra lo
-mismo con `30000`, `30,000` o `$30,000`. Máximo doce cifras y dos decimales.
+Comas mientras se escribe, en todos los campos de cantidad. El buscador encuentra
+lo mismo con `30000`, `30,000` o `$30,000`. Máximo doce cifras y dos decimales.
 Al teclear, la coma siempre es de miles; el decimal es el punto.
 
 ## Pruebas (Chrome y Postgres 16 locales)
@@ -36,4 +40,23 @@ Al teclear, la coma siempre es de miles; el decimal es el punto.
 45 de borrados y nube, 132 de cantidades, 110 de regresión: todas pasan. Sin
 desbordes de 320 a 1920 px ni avisos de accesibilidad automáticos.
 
-**No probado:** Supabase real, teléfono real, Safari.
+**No probado:** el ciclo completo de borrar y traer con una cuenta real, un
+teléfono real ni Safari.
+
+## Lo que queda por hacer
+
+- [ ] Ctrl+F5 en todos los equipos
+- [ ] Quitar los repetidos anteriores (Ajustes → Repetidos)
+- [ ] Quitar de la nube lo ya borrado (Ajustes → Nube), desde el equipo con
+      los datos correctos
+- [ ] Prueba real: registrar, guardar en la nube, borrar, guardar, traer
+- [ ] Correo propio (SMTP) antes de invitar a más personas
+- [ ] Comparar los permisos reales de la base con el esquema del repo
+
+## Archivos
+
+| Archivo | Qué cambió |
+|---|---|
+| `index.html` | Secciones 4-bis (guardar sin revivir ni repetir) y 4-ter (dinero) |
+| `supabase/09-borrados.sql` | Nuevo |
+| `CONTINUIDAD.md` | Estado, pendientes y lecciones |

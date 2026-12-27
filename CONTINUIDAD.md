@@ -4,7 +4,29 @@ Documento de traspaso. Sirve para dos escenarios: que alguien más tome el
 proyecto, o que quien lo escribió vuelva dentro de unos meses y ya no
 recuerde por qué las cosas están como están.
 
-Última actualización: 27 de diciembre de 2026.
+Última actualización: 27 de diciembre de 2026, 16:20 h.
+
+## 0. Dónde quedamos
+
+| | Estado |
+|---|---|
+| Versión en línea | Commit `f505108`; `index.html` de 399,453 bytes, comprobado idéntico al del repo |
+| Base de datos | `supabase/09-borrados.sql` corrido el 27-dic; verificación `true, 1, false, true` |
+| Último cierre | `docs/cierre-2026-12-27b-repetidos-borrados-y-comas.md` |
+
+**Lo que sigue, en orden:**
+
+1. Ctrl+F5 en todos los equipos y teléfonos donde se use la app. Una ventana
+   con la versión anterior no manda sus borrados a la nube.
+2. Ajustes → Repetidos: quitar los que ya existían. La corrección evita
+   repetidos nuevos; no borra sola los viejos.
+3. En el equipo con los datos correctos: Ajustes → Nube → "Quitar de la nube
+   lo que ya no está aquí". Revisar la lista antes de aceptar.
+4. Prueba en la app publicada: registrar un gasto, guardarlo en la nube,
+   borrarlo, volver a guardar y traer de la nube. No debe regresar.
+5. Pendientes de fondo: secciones 6 y 9.
+
+Para retomar con Claude basta este documento y decir qué se quiere cambiar.
 
 ---
 
@@ -99,7 +121,7 @@ una función nueva a `Nube`, tiene que respetar este contrato.
 
 ### Base de datos
 
-Siete tablas con RLS activa, tres vistas con `security_invoker`, timeouts de
+Ocho tablas con RLS activa, tres vistas con `security_invoker`, timeouts de
 sentencia, topes de filas y disparadores que limitan la frecuencia de
 inserción.
 
@@ -171,8 +193,8 @@ Desde PowerShell, en la carpeta del proyecto:
 ```powershell
 git status                    # debe estar limpio antes de empezar
 # ... editar index.html ...
-git status                    # debe mostrar SOLO index.html
-git add index.html
+git status                    # debe mostrar SOLO lo que se quiso cambiar
+git add index.html            # más los documentos, si cambiaron
 git commit -m "fix(alcance): descripcion en una linea"
 git push
 git log --oneline -1          # confirmar
@@ -192,7 +214,7 @@ que algo se duplicó o se borró de más.
 
 ### Ediciones por script
 
-Para cambios quirúrgicos en un archivo de 268 KB es más seguro un script de
+Para cambios quirúrgicos en un archivo de 400 KB es más seguro un script de
 PowerShell que editar a mano. El patrón que funcionó:
 
 1. Copiar el original a `.bak`.
@@ -213,11 +235,12 @@ para que el `.ps1` sea ASCII puro y PowerShell 5.1 no meta mojibake.
 reconstrucción. Falta comparar sus permisos (`grant`) contra la base real,
 como indica la nota al final de ese archivo.
 
-### 2. Los borrados dependen de `supabase/09-borrados.sql`
+### 2. Los borrados que regresaban: resuelto, falta la prueba real
 
-Resuelto el 27-dic con marca de borrado. Si ese archivo no se ha corrido en
-Supabase, la app avisa "Falta actualizar la base" y lo borrado todavía puede
-regresar al traer desde otro dispositivo.
+Corregido y publicado el 27-dic con marca de borrado; la base ya tiene
+`supabase/09-borrados.sql`. Queda hacer la prueba 4 de la sección 0. Si algún
+día se monta otra base, hay que correr ahí también ese archivo: sin él, la app
+avisa "Falta actualizar la base" y lo borrado puede regresar.
 
 ### 3. SMTP sin configurar
 
@@ -266,6 +289,14 @@ acepta hoy de 6 a 10.
 **Un 200 OK no significa que la app funcionó.** El error puede estar en cómo
 se lee la respuesta. Ver la sección 8.
 
+**Una corrección se prueba con el caso real, no con uno de laboratorio.** El
+arreglo de "nube vacía" se probó con una nube sin perfil, pero la base crea un
+perfil en blanco al registrarse. La prueba pasaba y el error seguía. Ahora se
+prueba contra una base armada con los SQL del propio repo.
+
+**`revoke ... from anon` no basta.** Postgres da permiso de ejecutar funciones
+a PUBLIC; hay que quitárselo a `public, anon`.
+
 ## 8. Cómo diagnosticar cuando algo falla
 
 El orden importa. Cada paso descarta una familia entera de causas.
@@ -305,7 +336,9 @@ del navegador, no la app. La app es un solo archivo: si el error no apunta a
 - [ ] Permisos del esquema SQL comparados con la base real
 - [ ] SMTP propio configurado
 - [x] Decidida la sincronización de borrados
-- [ ] `supabase/09-borrados.sql` corrido en la base real
+- [x] `supabase/09-borrados.sql` corrido en la base real
+- [ ] Repetidos anteriores limpiados, en la app y en la nube
+- [ ] Probado en la app publicada que lo borrado no regresa
 - [x] Advertencias en el asistente de importación
 - [x] `manifest-src` en la CSP, en los dos lugares
 - [ ] Probado el ciclo completo en un teléfono real: alta, captura, respaldo,
