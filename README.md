@@ -7,6 +7,7 @@ Herramienta de control de finanzas personales. Un solo archivo HTML, sin servido
 ```
 index.html              La aplicación completa
 manifest.webmanifest    Para que se instale en la pantalla de inicio
+inter.woff2             Tipografía Inter (licencia OFL, en docs/licencias)
 icono-192.png           Ícono de la asociación
 icono-512.png
 apple-touch-icon.png

@@ -17,10 +17,9 @@
 	encode zstd gzip
 
 	header {
-		# La app no habla con ningún servidor: todo el cálculo es local.
-		# connect-src 'none' hace que una fuga de datos sea imposible
-		# aunque alguien inyectara código.
-		Content-Security-Policy "default-src 'none'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; manifest-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'"
+		# Igual que en vercel.json: lo único a lo que la app puede conectarse
+		# es a la nube opcional. Con 'none', activarla fallaría en silencio.
+		Content-Security-Policy "default-src 'none'; font-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; manifest-src 'self'; connect-src 'self' https://kbjtzvgafhmiuacyugag.supabase.co; form-action 'none'; base-uri 'none'; frame-ancestors 'none'"
 		Strict-Transport-Security "max-age=31536000; includeSubDomains"
 		X-Content-Type-Options "nosniff"
 		Referrer-Policy "no-referrer"
@@ -34,7 +33,7 @@
 	@html path *.html /
 	header @html Cache-Control "no-cache"
 
-	@estaticos path *.png *.webmanifest *.svg *.ico
+	@estaticos path *.png *.woff2 *.webmanifest *.svg *.ico
 	header @estaticos Cache-Control "public, max-age=31536000, immutable"
 
 	file_server {

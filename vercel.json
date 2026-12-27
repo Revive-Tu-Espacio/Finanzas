@@ -6,7 +6,7 @@
       "headers": [
         {
           "key": "Content-Security-Policy",
-          "value": "default-src 'none'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; manifest-src 'self'; connect-src 'self' https://kbjtzvgafhmiuacyugag.supabase.co; form-action 'none'; base-uri 'none'; frame-ancestors 'none'"
+          "value": "default-src 'none'; font-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; manifest-src 'self'; connect-src 'self' https://kbjtzvgafhmiuacyugag.supabase.co; form-action 'none'; base-uri 'none'; frame-ancestors 'none'"
         },
         {
           "key": "X-Content-Type-Options",
@@ -45,6 +45,15 @@
     },
     {
       "source": "/(.*).png",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, immutable"
+        }
+      ]
+    },
+    {
+      "source": "/inter.woff2",
       "headers": [
         {
           "key": "Cache-Control",

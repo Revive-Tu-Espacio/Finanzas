@@ -3,7 +3,7 @@
 FROM caddy:2-alpine
 
 COPY Caddyfile /etc/caddy/Caddyfile
-COPY index.html manifest.webmanifest /srv/
+COPY index.html inter.woff2 manifest.webmanifest /srv/
 COPY icono-192.png icono-512.png apple-touch-icon.png /srv/
 
 # Railway asigna el puerto en tiempo de ejecución mediante $PORT;

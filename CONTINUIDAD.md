@@ -4,7 +4,7 @@ Documento de traspaso. Sirve para dos escenarios: que alguien más tome el
 proyecto, o que quien lo escribió vuelva dentro de unos meses y ya no
 recuerde por qué las cosas están como están.
 
-Última actualización: 15 de noviembre de 2026.
+Última actualización: 27 de diciembre de 2026.
 
 ---
 
@@ -28,7 +28,7 @@ algo y no esté escrito aquí, esa frase es el criterio.
 | Aplicación | `finanzas-flax-pi.vercel.app` |
 | Backend | Supabase, proyecto `kbjtzvgafhmiuacyugag` |
 | Copia local de trabajo | `C:\Users\TechTailor\Documents\finanzas` (Windows / PowerShell) |
-| Todo el código | `index.html` — un solo archivo, ~316 KB |
+| Todo el código | `index.html` — un solo archivo, ~371 KB, más la fuente `inter.woff2` |
 
 No hay proceso de compilación. No hay `package.json`, ni `node_modules`, ni
 framework. El archivo que está en el repo es exactamente el que corre en el
@@ -119,22 +119,33 @@ Dos contenedores modales, con propósitos distintos:
 - **Panel** (`abrirPanel`): entra desde la derecha. Para detalle, cuando
   conviene que el contexto siga visible detrás.
 
-### Capa visual (desde el 15 de noviembre de 2026)
+### Interfaz visual (desde el 27 de diciembre de 2026)
 
-El look vive en un bloque al final del `<style>` ("CAPA VISUAL 2026-11"),
-que gana la cascada sin tocar las reglas viejas. Detalle en
-`docs/cierre-2026-11-15-rediseno-visual.md`.
+Detalle en `docs/cierre-2026-12-27-tablas-menus-y-pasos.md`. Reemplaza por
+completo a la capa de noviembre: ya no hay un bloque de estilos encima de
+otro, es una sola hoja.
 
-- **Barra lateral** (`#lateral`, `pintarLateral()`) solo a partir de
-  1024 px; ahí se ocultan la barra inferior y el botón flotante.
-- **Icono y color por categoría:** `CAT_ESTILO` + `TONO`, y las funciones
-  `estiloCat()`, `iconoCat()`, `pillCat()`. Una categoría nueva necesita su
-  línea en `CAT_ESTILO`; si no la tiene, cae en "Otros" sin romper nada.
-- **Animación de entrada** solo al cambiar de sección (`vistaPintada`), no
-  en cada `pintar()`. Se apaga con `prefers-reduced-motion`.
-- **Regla:** cualquier clase con `display:grid` o `flex` que use el atributo
-  `hidden` necesita su `[hidden]{display:none}`, o el atributo no surte
-  efecto. Ya pasó con `.nav`, `.fab` y `.btn-ajustes`.
+- **Botón principal en negro; el verde es marca y dinero que entra.** Si algo
+  nuevo lleva verde, tiene que significar una de esas dos cosas.
+- **Componentes** (sección 5-bis del script): `abrirMenu`, `tablaDatos`,
+  `accionesFila`, `activarPasos`, `vestirSelects`, `campoCantidad`,
+  `paquete`, `anuncio`, `estadoVacio`. Antes de escribir HTML nuevo, revisar
+  si una de estas ya lo hace.
+- **Tablas:** tres iconos y un menú "…" por fila. En cajas de menos de 640 px
+  la fila se pliega y las acciones quedan solo en el menú.
+- **Formularios por pasos** solo donde son largos (alta, por cobrar,
+  importar). Registrar un movimiento NO lleva pasos: debe tomar 10 segundos.
+- **Icono y color por categoría:** `CAT_ESTILO` + `TONO`. Una categoría nueva
+  necesita su línea en `CAT_ESTILO`; si no la tiene, cae en "Otros".
+- **`[hidden]` siempre gana** sobre cualquier `display`: hay una regla global.
+- **Tipografía Inter** en `inter.woff2`, servida desde el propio sitio. Si el
+  archivo falta, la app usa la letra del sistema y sigue funcionando.
+
+### Datos que vienen de fuera
+
+Todo lo que entra a `datos` desde un archivo, la nube o el navegador pasa por
+`sanearEstado()` (sección 2-bis). **Si se agrega un campo nuevo al modelo, hay
+que agregarlo ahí**, o se perderá al recargar la página.
 
 ## 5. Cómo se publica un cambio
 
@@ -179,23 +190,11 @@ para que el `.ps1` sea ASCII puro y PowerShell 5.1 no meta mojibake.
 
 ## 6. Riesgos abiertos, por gravedad
 
-### 1. Los archivos SQL no están en el repo — CRÍTICO
+### 1. Falta confirmar el esquema SQL reconstruido
 
-`supabase/01-esquema.sql` y `supabase/02-bloques.sql` existen únicamente en
-otra máquina. Nunca se han subido.
-
-Si esa máquina se pierde, hay que reconstruir a mano las siete tablas, sus
-políticas RLS, las tres vistas, los timeouts, los topes de filas, los
-disparadores de throttle y las dos funciones RPC. Reconstruir eso desde la
-consola de Supabase es posible, pero lento y propenso a dejar una política
-mal puesta — y una política RLS mal puesta es una fuga de datos entre
-personas usuarias.
-
-**Es el único riesgo de esta lista que no se recupera solo.** Todo lo demás
-son molestias.
-
-Acción: copiar ambos archivos desde la otra máquina, ponerlos en
-`supabase/` y hacer commit. Es media hora de trabajo que evita un desastre.
+`supabase/01-esquema-reconstruido.sql` ya está en el repo, pero es una
+reconstrucción. Falta comparar sus permisos (`grant`) contra la base real,
+como indica la nota al final de ese archivo.
 
 ### 2. Los borrados no se propagan a la nube
 
@@ -223,18 +222,16 @@ Hay que configurar un SMTP propio **antes de cualquier piloto**.
 
 ### 4. Importación desde Excel: dos trampas conocidas
 
-- Si no se activa el ámbito de negocio antes de importar, todo aterriza en
-  personal sin aviso.
-- El mapeo de la columna CATEGORIA ha traído datos de meses anteriores.
+- *Resuelta el 27-dic:* si algo se importa como Negocio, la separación se
+  enciende sola y el resumen del paso 5 dice a qué ámbito va.
+- *Atenuada el 27-dic:* el paso 3 advierte que CATEGORIA puede arrastrar datos
+  de otros meses. Sigue preseleccionándose si la hoja la trae.
 
-Ambas merecen al menos una advertencia visible en el asistente.
+### 5. La CSP permite scripts en línea
 
-### 5. `manifest-src` bloqueado por la CSP
-
-La consola reporta que `/manifest.webmanifest` se bloquea porque
-`manifest-src` no está declarado y cae al `default-src 'none'`. Afecta la
-instalación como aplicación en el teléfono. Menor, pero se arregla en una
-línea — en los **dos** lugares donde vive la CSP.
+`script-src 'unsafe-inline'` es necesario mientras todo viva en un solo
+archivo. Por eso `sanearEstado()` y `esc()` son la defensa real contra código
+inyectado: no saltárselos.
 
 ## 7. Lecciones que costaron caro
 
@@ -298,10 +295,10 @@ del navegador, no la app. La app es un solo archivo: si el error no apunta a
 
 ## 9. Antes de un piloto con personas reales
 
-- [ ] Los `.sql` en el repo
+- [ ] Permisos del esquema SQL comparados con la base real
 - [ ] SMTP propio configurado
 - [ ] Decidida la sincronización de borrados
-- [ ] Advertencias en el asistente de importación
-- [ ] `manifest-src` en la CSP, en los dos lugares
+- [x] Advertencias en el asistente de importación
+- [x] `manifest-src` en la CSP, en los dos lugares
 - [ ] Probado el ciclo completo en un teléfono real: alta, captura, respaldo,
       cambio de dispositivo, restauración
